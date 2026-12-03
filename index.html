@@ -4,1001 +4,689 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LOSTPLACES — Vergessene Orte</title>
+  <meta name="description" content="Lostplaces: Verlassene Orte auf einer Karte sammeln, mit Fotos, Notizen und Routen – privat oder mit Freunden." />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:ital,wght@0,300;0,400;0,600;1,300&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
-  <!-- Firebase -->
 
-  <style>
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-:root {
-  --bg:      #0d0d0d;
-  --surface: #141414;
-  --panel:   #1a1a1a;
-  --border:  #2a2a2a;
-  --accent:  #c8a96e;
-  --accent2: #e05c3a;
-  --text:    #d4cfc8;
-  --muted:   #6b6560;
-  --danger:  #e05c3a;
-  --green:   #5a9e6f;
-  --blue:    #4a7fa5;
-  --gold:    #c8a96e;
-}
-
-html, body { height: 100%; overflow: hidden; }
-body { display: flex; flex-direction: column; margin: 0; }
-body { font-family: 'Barlow', sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
-
-/* ── AUTH SCREEN ── */
-#authScreen {
-  position: fixed; inset: 0; background: var(--bg);
-  display: flex; align-items: center; justify-content: center;
-  z-index: 9000; flex-direction: column; gap: 0;
-}
-.auth-box {
-  background: var(--surface); border: 1px solid var(--border);
-  padding: 36px 40px; width: 380px; max-width: 95vw;
-  animation: modalIn 0.3s ease;
-}
-.auth-logo {
-  font-family: 'Bebas Neue', cursive; font-size: 36px;
-  letter-spacing: 6px; color: var(--accent); text-align: center;
-  margin-bottom: 4px;
-}
-.auth-logo span { color: var(--accent2); }
-.auth-subtitle {
-  text-align: center; font-size: 11px; letter-spacing: 3px;
-  color: var(--muted); margin-bottom: 28px; text-transform: uppercase;
-}
-.auth-tabs { display: flex; margin-bottom: 24px; }
-.auth-tab {
-  flex: 1; padding: 9px; background: var(--panel);
-  border: 1px solid var(--border); color: var(--muted);
-  font-family: 'Bebas Neue', cursive; font-size: 15px;
-  letter-spacing: 2px; cursor: pointer; transition: all 0.2s; text-align: center;
-}
-.auth-tab:first-child { border-right: none; }
-.auth-tab.active { background: var(--accent); border-color: var(--accent); color: #0d0d0d; }
-
-.auth-form { display: flex; flex-direction: column; gap: 12px; }
-.auth-label { font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; display: block; margin-bottom: 5px; }
-.auth-input {
-  width: 100%; background: var(--panel); border: 1px solid var(--border);
-  color: var(--text); padding: 10px 12px; font-family: 'Barlow', sans-serif;
-  font-size: 14px; outline: none; transition: border-color 0.2s;
-}
-.auth-input:focus { border-color: var(--accent); }
-.auth-input::placeholder { color: var(--muted); }
-.auth-btn {
-  width: 100%; background: var(--accent); color: #0d0d0d; border: none;
-  padding: 12px; font-family: 'Bebas Neue', cursive; font-size: 18px;
-  letter-spacing: 3px; cursor: pointer; transition: background 0.2s; margin-top: 4px;
-}
-.auth-btn:hover { background: #dfc07e; }
-.auth-error {
-  background: rgba(224,92,58,0.12); border: 1px solid rgba(224,92,58,0.3);
-  color: var(--accent2); padding: 8px 12px; font-size: 12px;
-  display: none; text-align: center;
-}
-.auth-error.show { display: block; }
-.auth-hint {
-  font-size: 11px; color: var(--muted); text-align: center;
-  margin-top: 16px; line-height: 1.7;
-}
-
-/* ── APP WRAPPER ── */
-#appWrapper { display: none; flex-direction: column; flex: 1; min-height: 0; }
-
-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 16px; height: 50px; background: var(--surface);
-  border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 1000; gap: 12px;
-}
-.logo { font-family: 'Bebas Neue', cursive; font-size: 26px; letter-spacing: 4px; color: var(--accent); text-shadow: 0 0 30px rgba(200,169,110,0.3); white-space: nowrap; }
-.logo span { color: var(--accent2); }
-
-.header-controls { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: center; }
-
-.city-search-wrap { position: relative; width: 260px; }
-.city-search-input { width: 100%; background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 6px 32px 6px 10px; font-family: 'Barlow', sans-serif; font-size: 13px; outline: none; transition: border-color 0.2s; }
-.city-search-input:focus { border-color: var(--accent); }
-.city-search-input::placeholder { color: var(--muted); }
-.city-search-btn { position: absolute; right: 0; top: 0; bottom: 0; width: 32px; background: var(--accent); border: none; color: #0d0d0d; cursor: pointer; font-size: 14px; transition: background 0.2s; }
-.city-search-btn:hover { background: #dfc07e; }
-.city-suggestions { position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 1px solid var(--border); border-top: none; z-index: 3000; max-height: 200px; overflow-y: auto; display: none; }
-.city-suggestions.open { display: block; }
-.city-suggestion-item { padding: 8px 12px; font-size: 13px; cursor: pointer; border-bottom: 1px solid var(--border); }
-.city-suggestion-item:hover { background: var(--panel); color: var(--accent); }
-
-.map-switcher { display: flex; gap: 4px; }
-.map-switch-btn { background: var(--panel); border: 1px solid var(--border); color: var(--muted); padding: 5px 12px; font-family: 'Bebas Neue', cursive; font-size: 13px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; white-space: nowrap; }
-.map-switch-btn:hover { border-color: var(--accent); color: var(--accent); }
-.map-switch-btn.active { background: var(--accent); border-color: var(--accent); color: #0d0d0d; }
-
-.header-right { display: flex; align-items: center; gap: 8px; }
-
-.user-badge {
-  display: flex; align-items: center; gap: 6px;
-  background: var(--panel); border: 1px solid var(--border);
-  padding: 4px 10px; font-size: 12px; color: var(--muted);
-  font-family: 'Bebas Neue', cursive; letter-spacing: 1px;
-}
-.user-badge span { color: var(--accent); }
-
-.btn-logout {
-  background: transparent; border: 1px solid var(--border);
-  color: var(--muted); padding: 5px 10px; font-family: 'Bebas Neue', cursive;
-  font-size: 12px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; white-space: nowrap;
-}
-.btn-logout:hover { border-color: var(--danger); color: var(--danger); }
-
-.btn-add { background: var(--accent); color: #0d0d0d; border: none; padding: 7px 16px; font-family: 'Bebas Neue', cursive; font-size: 15px; letter-spacing: 2px; cursor: pointer; transition: background 0.2s, transform 0.1s; white-space: nowrap; }
-.btn-add:hover { background: #dfc07e; transform: translateY(-1px); text-decoration: underline; }
-.btn-add:active { transform: translateY(0); }
-.btn-menu-toggle { display: none; background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; font-size: 18px; cursor: pointer; line-height: 1; }
-
-.app { display: flex; flex: 1; overflow: hidden; min-height: 0; }
-
-/* ── SIDEBAR ── */
-.sidebar { width: 300px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; transition: transform 0.3s ease; }
-.sidebar-header { padding: 12px 16px 10px; border-bottom: 1px solid var(--border); }
-.filter-row { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
-.filter-btn { background: var(--panel); border: 1px solid var(--border); color: var(--muted); padding: 4px 8px; font-family: 'Bebas Neue', cursive; font-size: 11px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; }
-.filter-btn:hover { border-color: var(--accent); color: var(--accent); }
-.filter-btn.active { background: var(--accent); border-color: var(--accent); color: #0d0d0d; }
-.filter-btn.active-blue { background: var(--blue); border-color: var(--blue); color: #fff; }
-.filter-btn.active-green { background: var(--green); border-color: var(--green); color: #fff; }
-.filter-btn.active-gold { background: var(--gold); border-color: var(--gold); color: #0d0d0d; }
-.search-box { width: 100%; background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 7px 10px; font-family: 'Barlow', sans-serif; font-size: 13px; outline: none; transition: border-color 0.2s; }
-.search-box:focus { border-color: var(--accent); }
-.search-box::placeholder { color: var(--muted); }
-.place-list { flex: 1; overflow-y: auto; }
-.place-list::-webkit-scrollbar { width: 4px; }
-.place-list::-webkit-scrollbar-thumb { background: var(--border); }
-.list-section-title { padding: 8px 16px 5px; font-family: 'Bebas Neue', cursive; font-size: 11px; letter-spacing: 3px; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; }
-.list-section-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot-visited { background: var(--green); }
-.dot-wishlist { background: var(--blue); }
-.place-item { padding: 10px 16px; cursor: pointer; border-bottom: 1px solid var(--border); transition: background 0.15s; }
-.place-item:hover { background: var(--panel); }
-.place-item.active { background: var(--panel); }
-.place-item.active-visited  { border-left: 3px solid var(--green); }
-.place-item.active-wishlist { border-left: 3px solid var(--blue); }
-.place-item-name { font-family: 'Bebas Neue', cursive; font-size: 16px; letter-spacing: 1px; color: var(--text); margin-bottom: 2px; }
-.place-item-meta { font-size: 11px; color: var(--muted); letter-spacing: 1px; margin-bottom: 2px; }
-.place-item-tag { display: inline-block; font-size: 10px; letter-spacing: 1px; padding: 1px 6px; margin-top: 4px; border: 1px solid; }
-.tag-visited  { background: rgba(90,158,111,0.12); color: var(--green); border-color: rgba(90,158,111,0.3); }
-.tag-wishlist { background: rgba(74,127,165,0.12); color: var(--blue);  border-color: rgba(74,127,165,0.3); }
-.item-fav-star { color: var(--gold); font-size: 13px; }
-.empty-list { text-align: center; padding: 30px 16px; color: var(--muted); font-size: 13px; line-height: 1.8; }
-.empty-add-link { color: var(--accent); cursor: pointer; font-family: 'Bebas Neue', cursive; font-size: 15px; letter-spacing: 2px; display: inline-block; margin-top: 6px; border-bottom: 1px solid transparent; transition: border-color 0.2s; }
-.empty-add-link:hover { border-bottom-color: var(--accent); text-decoration: underline; }
-
-/* ── MAP ── */
-#map { width: 100%; height: 100%; min-height: 0; background: #111; }
-#map.picking-location { cursor: crosshair !important; }
-.leaflet-tile { filter: brightness(0.9); }
-
-.emoji-marker { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; border: 2px solid #0d0d0d; position: relative; transition: transform 0.15s; }
-.emoji-marker.visited  { background: rgba(90,158,111,0.85); box-shadow: 0 0 0 2px var(--green), 0 0 12px rgba(90,158,111,0.5); }
-.emoji-marker.wishlist { background: rgba(74,127,165,0.85);  box-shadow: 0 0 0 2px var(--blue),  0 0 12px rgba(74,127,165,0.5); }
-.emoji-marker.highlight { background: rgba(224,92,58,0.9) !important; box-shadow: 0 0 0 3px var(--accent2), 0 0 18px rgba(224,92,58,0.7) !important; transform: scale(1.2); }
-.fav-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); border: 1px solid #0d0d0d; }
-.cluster-icon { width: 100%; height: 100%; border-radius: 50%; background: var(--accent); color: #0d0d0d; font-family: 'Bebas Neue', cursive; font-size: 16px; display: flex; align-items: center; justify-content: center; border: 2px solid #0d0d0d; box-shadow: 0 0 0 2px var(--accent), 0 0 14px rgba(200,169,110,0.5); }
-
-/* ── DETAIL PANEL ── */
-.detail-panel { width: 360px; flex-shrink: 0; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); }
-.detail-panel.open { transform: translateX(0); }
-.detail-header { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-.detail-title-label { font-family: 'Bebas Neue', cursive; font-size: 11px; letter-spacing: 3px; color: var(--muted); }
-.btn-close { background: none; border: 1px solid var(--border); color: var(--muted); width: 28px; height: 28px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
-.btn-close:hover { border-color: var(--danger); color: var(--danger); }
-.detail-body { flex: 1; overflow-y: auto; padding: 16px; }
-.detail-body::-webkit-scrollbar { width: 3px; }
-.detail-body::-webkit-scrollbar-thumb { background: var(--border); }
-.detail-name { font-family: 'Bebas Neue', cursive; font-size: 26px; letter-spacing: 2px; line-height: 1; margin-bottom: 4px; }
-.detail-coords { font-size: 11px; color: var(--muted); letter-spacing: 1.5px; margin-bottom: 8px; }
-.detail-fav { color: var(--gold); font-size: 16px; }
-.detail-meta-row { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-.detail-meta-row b { color: var(--text); }
-.detail-danger { background: rgba(224,92,58,0.12); border: 1px solid rgba(224,92,58,0.3); color: var(--accent2); padding: 6px 10px; font-size: 12px; margin: 8px 0; border-radius: 2px; }
-.photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin: 12px 0; }
-.photo-grid img { width: 100%; aspect-ratio: 4/3; object-fit: cover; cursor: pointer; border: 1px solid var(--border); transition: opacity 0.2s; filter: grayscale(20%); }
-.photo-grid img:hover { opacity: 0.8; filter: grayscale(0%); }
-.detail-note { font-size: 13px; line-height: 1.7; color: var(--text); white-space: pre-wrap; background: var(--panel); border: 1px solid var(--border); padding: 12px; margin-bottom: 14px; }
-.no-photos { color: var(--muted); font-size: 13px; font-style: italic; margin-bottom: 14px; }
-.detail-actions { display: flex; gap: 6px; padding-top: 6px; margin-bottom: 14px; }
-.btn-edit { flex: 1; background: transparent; border: 1px solid var(--accent); color: var(--accent); padding: 8px; font-family: 'Bebas Neue', cursive; font-size: 14px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; }
-.btn-edit:hover { background: var(--accent); color: #0d0d0d; }
-.btn-delete { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 8px 12px; font-family: 'Bebas Neue', cursive; font-size: 14px; cursor: pointer; transition: all 0.2s; }
-.btn-delete:hover { border-color: var(--danger); color: var(--danger); }
-
-/* ── ROUTE ── */
-.route-section { border-top: 1px solid var(--border); padding-top: 14px; }
-.route-title { font-family: 'Bebas Neue', cursive; font-size: 13px; letter-spacing: 2px; color: var(--muted); margin-bottom: 10px; }
-.route-input-row { display: flex; gap: 6px; margin-bottom: 8px; }
-.route-input { flex: 1; background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; font-family: 'Barlow', sans-serif; font-size: 13px; outline: none; transition: border-color 0.2s; }
-.route-input:focus { border-color: var(--accent); }
-.route-input::placeholder { color: var(--muted); }
-.btn-route { background: var(--accent2); border: none; color: #fff; padding: 8px 12px; font-family: 'Bebas Neue', cursive; font-size: 14px; letter-spacing: 1px; cursor: pointer; transition: background 0.2s; white-space: nowrap; }
-.btn-route:hover { background: #f0704e; }
-.route-result { background: var(--panel); border: 1px solid var(--border); padding: 10px 12px; font-size: 13px; line-height: 1.6; display: none; }
-.route-result.show { display: block; }
-.route-duration { font-family: 'Bebas Neue', cursive; font-size: 22px; color: var(--accent); letter-spacing: 1px; }
-.route-distance { font-size: 12px; color: var(--muted); }
-.route-link { display: inline-block; margin-top: 6px; font-size: 11px; color: var(--accent); text-decoration: none; letter-spacing: 1px; border-bottom: 1px solid rgba(200,169,110,0.3); }
-.route-link:hover { color: #dfc07e; }
-.route-error { color: var(--danger); font-size: 12px; }
-
-/* ── MODAL ── */
-.modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
-.modal-backdrop.open { display: flex; }
-.modal { background: var(--surface); border: 1px solid var(--border); width: 540px; max-width: 95vw; max-height: 90vh; overflow-y: auto; padding: 26px; animation: modalIn 0.25s ease; }
-.modal::-webkit-scrollbar { width: 3px; }
-.modal::-webkit-scrollbar-thumb { background: var(--border); }
-@keyframes modalIn { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-.modal-title { font-family: 'Bebas Neue', cursive; font-size: 24px; letter-spacing: 3px; color: var(--accent); margin-bottom: 20px; }
-.form-group { margin-bottom: 14px; }
-.form-row { display: flex; gap: 12px; }
-.form-row .form-group { flex: 1; }
-.form-label { display: block; font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
-.form-input, .form-textarea, .form-select { width: 100%; background: var(--panel); border: 1px solid var(--border); color: var(--text); padding: 9px 11px; font-family: 'Barlow', sans-serif; font-size: 13px; outline: none; transition: border-color 0.2s; resize: vertical; }
-.form-input:focus, .form-textarea:focus, .form-select:focus { border-color: var(--accent); }
-.form-select option { background: var(--panel); }
-.form-textarea { min-height: 80px; }
-.difficulty-row { display: flex; gap: 4px; }
-.diff-btn { flex: 1; padding: 8px 4px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-family: 'Bebas Neue', cursive; font-size: 16px; cursor: pointer; transition: all 0.15s; text-align: center; }
-.diff-btn.active { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-.diff-btn:hover { border-color: var(--accent2); color: var(--accent2); }
-.btn-fav { width: 100%; padding: 9px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-family: 'Bebas Neue', cursive; font-size: 14px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; }
-.btn-fav:hover { border-color: var(--gold); color: var(--gold); }
-.btn-fav.active { background: rgba(200,169,110,0.15); border-color: var(--gold); color: var(--gold); }
-.status-toggle { display: flex; }
-.status-btn { flex: 1; padding: 9px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-family: 'Bebas Neue', cursive; font-size: 14px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; }
-.status-btn:first-child { border-right: none; }
-.status-btn.active-visited  { background: var(--green); border-color: var(--green); color: #fff; }
-.status-btn.active-wishlist { background: var(--blue);  border-color: var(--blue);  color: #fff; }
-.coord-method-tabs { display: flex; margin-bottom: 10px; }
-.coord-tab { flex: 1; padding: 7px; background: var(--panel); border: 1px solid var(--border); color: var(--muted); font-family: 'Bebas Neue', cursive; font-size: 13px; letter-spacing: 1px; cursor: pointer; transition: all 0.2s; text-align: center; }
-.coord-tab:first-child { border-right: none; }
-.coord-tab.active { background: var(--accent); border-color: var(--accent); color: #0d0d0d; }
-.coord-panel { display: none; }
-.coord-panel.active { display: block; }
-.coord-row { display: flex; gap: 8px; }
-.coord-row .form-group { flex: 1; margin-bottom: 0; }
-.btn-pick-location { width: 100%; background: var(--panel); border: 2px dashed var(--border); color: var(--muted); padding: 14px; font-family: 'Bebas Neue', cursive; font-size: 15px; letter-spacing: 2px; cursor: pointer; transition: all 0.2s; text-align: center; }
-.btn-pick-location:hover { border-color: var(--accent); color: var(--accent); }
-.btn-pick-location.picking { border-color: var(--accent2); color: var(--accent2); background: rgba(224,92,58,0.08); }
-.pick-hint { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
-.photo-upload-area { border: 2px dashed var(--border); padding: 16px; text-align: center; cursor: pointer; transition: border-color 0.2s; position: relative; }
-.photo-upload-area:hover { border-color: var(--accent); }
-.photo-upload-area input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.upload-icon { font-size: 24px; margin-bottom: 4px; }
-.upload-text { font-size: 12px; color: var(--muted); letter-spacing: 1px; }
-.photo-preview-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.photo-preview-item { position: relative; width: 68px; height: 68px; }
-.photo-preview-item img { width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--border); }
-.photo-remove { position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; background: var(--danger); border: none; color: white; font-size: 11px; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; }
-.modal-footer { display: flex; gap: 8px; margin-top: 20px; }
-.btn-save { flex: 1; background: var(--accent); color: #0d0d0d; border: none; padding: 11px; font-family: 'Bebas Neue', cursive; font-size: 17px; letter-spacing: 3px; cursor: pointer; transition: background 0.2s; }
-.btn-save:hover { background: #dfc07e; }
-.btn-cancel { background: transparent; border: 1px solid var(--border); color: var(--muted); padding: 11px 18px; font-family: 'Bebas Neue', cursive; font-size: 17px; letter-spacing: 2px; cursor: pointer; transition: all 0.2s; }
-.btn-cancel:hover { border-color: var(--text); color: var(--text); }
-
-/* ── OVERLAYS ── */
-.map-hint { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: rgba(13,13,13,0.9); border: 1px solid var(--border); padding: 8px 16px; font-size: 12px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; z-index: 500; pointer-events: none; transition: opacity 0.5s; white-space: nowrap; }
-.pick-overlay { display: none; position: absolute; top: 0; left: 0; right: 0; background: rgba(224,92,58,0.9); z-index: 600; padding: 10px 16px; text-align: center; font-family: 'Bebas Neue', cursive; font-size: 15px; letter-spacing: 2px; color: #fff; pointer-events: none; }
-.pick-overlay.active { display: block; }
-.lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 4000; align-items: center; justify-content: center; cursor: zoom-out; }
-.lightbox.open { display: flex; }
-.lightbox img { max-width: 90vw; max-height: 90vh; object-fit: contain; border: 1px solid var(--border); }
-
-/* ── LOADING ── */
-#loadingOverlay {
-  position: fixed; inset: 0; background: var(--bg);
-  display: flex; align-items: center; justify-content: center;
-  z-index: 8000; flex-direction: column; gap: 16px;
-  font-family: 'Bebas Neue', cursive; letter-spacing: 3px; color: var(--muted); font-size: 14px;
-}
-body { margin: 0; }
-.loading-spinner {
-  width: 36px; height: 36px; border: 3px solid var(--border);
-  border-top-color: var(--accent); border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* ── MOBILE ── */
-@media (max-width: 768px) {
-  .logo { font-size: 20px; letter-spacing: 2px; }
-  .header-controls { display: none; }
-  .btn-add { padding: 6px 10px; font-size: 13px; letter-spacing: 1px; }
-  .btn-menu-toggle { display: block; }
-  .user-badge { display: none; }
-  .app { position: relative; }
-  .sidebar { position: absolute; top: 0; left: 0; bottom: 0; width: 280px; z-index: 800; transform: translateX(-100%); }
-  .sidebar.open { transform: translateX(0); }
-  .detail-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 100%; z-index: 800; }
-  .modal { padding: 18px; }
-  .form-row { flex-direction: column; gap: 0; }
-}
-@media (max-width: 480px) {
-  header { padding: 0 10px; height: 46px; gap: 8px; }
-  .logo { font-size: 18px; }
-  .btn-add { padding: 5px 8px; font-size: 12px; }
-}
-  </style>
+  <!-- Reihenfolge wichtig: base zuerst -->
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/auth.css" />
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/landing.css" />
+  <link rel="stylesheet" href="css/tutorial.css" />
 </head>
 <body>
 
-<!-- Loading -->
+<!-- Ladebildschirm -->
 <div id="loadingOverlay">
   <div class="loading-spinner"></div>
   Wird geladen…
 </div>
 
-<!-- Auth Screen -->
+<!-- ═════════ LOBBY (Startseite) ═════════ -->
+<!-- LANDING:START -->
+<div id="landing" style="display:none;">
+  <!-- Obere Leiste (klebt beim Scrollen oben) -->
+  <header class="lp-topbar" id="lpTopbar">
+    <a class="lp-logo" href="#lp-top" data-lp-scroll aria-label="Lostplaces – nach oben">LOST<span>PLACES</span></a>
+    <nav class="lp-nav" aria-label="Abschnitte">
+      <a href="#lp-what" data-lp-scroll>Was ist das?</a>
+      <a href="#lp-features" data-lp-scroll>Funktionen</a>
+      <a href="#lp-gallery" data-lp-scroll>Galerie</a>
+      <a href="#lp-rules" data-lp-scroll>Regeln</a>
+    </nav>
+    <div class="lp-topbar-actions">
+      <button class="lp-btn lp-btn-ghost lp-btn-sm" onclick="openTutorial()" aria-label="Tutorial öffnen">
+        <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.3-2.5 4M12 17.2h.01"/></svg>
+        <span class="lp-hide-xs">Tutorial</span>
+      </button>
+      <button class="lp-btn lp-btn-primary lp-btn-sm only-guest" onclick="openAuth('login')">Anmelden</button>
+      <button class="lp-btn lp-btn-primary lp-btn-sm only-auth" onclick="openMap()">Zur Karte</button>
+    </div>
+  </header>
+
+  <!-- Hero mit Live-Karte im Hintergrund -->
+  <section class="lp-hero" id="lp-top">
+    <div class="lp-hero-map-wrap" aria-hidden="true"><div class="lp-hero-map" id="lpHeroMap"></div></div>
+    <div class="lp-hero-shade" aria-hidden="true"></div>
+    <div class="lp-hero-content">
+      <p class="lp-kicker">Urbex-Karte · privat oder mit deiner Crew</p>
+      <h1 class="lp-title">LOST<span>PLACES</span></h1>
+      <p class="lp-lead">Verlassene Orte finden, festhalten und planen – mit Fotos, Notizen und Route auf einer Karte.</p>
+      <div class="lp-actions only-guest">
+        <button class="lp-btn lp-btn-primary lp-btn-lg" onclick="openAuth('login')">Anmelden</button>
+        <button class="lp-btn lp-btn-outline lp-btn-lg" onclick="openAuth('register')">Registrieren</button>
+        <button class="lp-btn lp-btn-ghost lp-btn-lg" onclick="openMap()">
+          <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+          Karte ansehen
+        </button>
+      </div>
+      <div class="lp-actions only-auth">
+        <button class="lp-btn lp-btn-primary lp-btn-lg" onclick="openMap()">Zur Karte</button>
+        <button class="lp-btn lp-btn-ghost lp-btn-lg" onclick="openTutorial()">Tutorial</button>
+      </div>
+      <p class="lp-hero-note only-guest">Ohne Anmeldung siehst du die Karte mit erfundenen Beispielorten.</p>
+    </div>
+    <a class="lp-scroll-hint" href="#lp-what" data-lp-scroll>
+      <span>Mehr erfahren</span>
+      <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </a>
+    <p class="lp-hero-credit">Karte: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, GIS User Community</p>
+  </section>
+
+  <main class="lp-main">
+
+    <!-- Was ist ein Lostplace? -->
+    <section class="lp-section" id="lp-what">
+      <div class="lp-container lp-split">
+        <div class="lp-reveal">
+          <p class="lp-eyebrow">01 · Grundlagen</p>
+          <h2 class="lp-h2">Was ist ein <em>Lostplace?</em></h2>
+          <p class="lp-text">Lostplaces sind Orte, die der Mensch aufgegeben hat: stillgelegte Fabriken, leere Sanatorien, verfallene Hotels, alte Bunker oder Bahnhöfe, an denen seit Jahren kein Zug mehr hält. Die Natur holt sie sich langsam zurück – und genau das macht ihren Reiz aus: Stille, Staub, abblätternde Farbe und die Spuren eines früheren Lebens.</p>
+          <p class="lp-text">Das Erkunden solcher Orte heißt <strong>Urbex</strong>, kurz für <em>Urban Exploration</em>. Es geht ums Entdecken, Fotografieren und um Geschichte – nicht um Abenteuer um jeden Preis.</p>
+          <p class="lp-aside">Übrigens: „Lost Place“ ist ein Scheinanglizismus. Im Englischen sagt man eher <em>abandoned place</em>.</p>
+        </div>
+        <div class="lp-reveal" style="--lp-delay:1">
+          <div class="lp-cats-card">
+            <p class="lp-cats-title">10 Kategorien auf der Karte</p>
+            <ul class="lp-cats">
+              <li><span aria-hidden="true">🏭</span>Fabrik</li>
+              <li><span aria-hidden="true">🏥</span>Krankenhaus</li>
+              <li><span aria-hidden="true">🏰</span>Schloss</li>
+              <li><span aria-hidden="true">🏨</span>Hotel</li>
+              <li><span aria-hidden="true">⛪</span>Kirche</li>
+              <li><span aria-hidden="true">🏫</span>Schule</li>
+              <li><span aria-hidden="true">🪖</span>Militär</li>
+              <li><span aria-hidden="true">🚉</span>Bahnhof</li>
+              <li><span aria-hidden="true">🎢</span>Freizeitpark</li>
+              <li><span aria-hidden="true">🏚</span>Sonstiges</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Funktionen -->
+    <section class="lp-section lp-section-alt" id="lp-features">
+      <div class="lp-container">
+        <div class="lp-head lp-reveal">
+          <p class="lp-eyebrow">02 · Funktionen</p>
+          <h2 class="lp-h2">Alles für deine <em>nächste Tour</em></h2>
+          <p class="lp-text">Lostplaces ist deine persönliche Sammlung: Jeder Ort mit allen Infos, die du vor Ort brauchst – und die du sonst in Notizen, Chats und Screenshots verteilst.</p>
+        </div>
+
+        <div class="lp-showcase">
+          <!-- Beispielkarte eines Ortes -->
+          <div class="lp-place-card lp-reveal" aria-label="Beispiel für einen eingetragenen Ort">
+            <div class="lp-place-top">
+              <span class="lp-place-emoji" aria-hidden="true">🏭</span>
+              <div>
+                <p class="lp-place-name">Alte Spinnerei</p>
+                <p class="lp-place-sub">Beispiel · Fabrik</p>
+              </div>
+              <span class="lp-place-fav" title="Favorit" aria-label="Favorit">★</span>
+            </div>
+            <div class="lp-place-tags">
+              <span class="lp-tag lp-tag-green">Besucht</span>
+              <span class="lp-tag">Zustand: Verfallen</span>
+              <span class="lp-tag">14.05.2026</span>
+            </div>
+            <dl class="lp-place-rows">
+              <div><dt>Schwierigkeit</dt><dd class="lp-stars" aria-label="2 von 5">★★<span>★★★</span></dd></div>
+              <div><dt>Gefahren</dt><dd class="lp-danger">Lose Bodenplatten</dd></div>
+              <div><dt>Notiz</dt><dd>Große Werkshallen, viel Graffiti, Dach teilweise eingestürzt.</dd></div>
+            </dl>
+            <div class="lp-place-route">
+              <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg>
+              <span><b>1 Std 12 Min</b> · 94 km</span>
+              <span class="lp-place-link">Google Maps ↗</span>
+            </div>
+          </div>
+
+          <div class="lp-features">
+            <article class="lp-feature lp-reveal">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+              <h3>Karte &amp; Satellit</h3>
+              <p>Zwischen Straßenkarte und Satellitenbild umschalten, Städte per Suche anspringen. Viele Orte nah beieinander werden automatisch gebündelt.</p>
+            </article>
+            <article class="lp-feature lp-reveal" style="--lp-delay:1">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+              <h3>Orte mit allen Details</h3>
+              <p>Kategorie, Status, Schwierigkeit (1–5), Zustand, Gefahren, Datum, Notizen und Fotos. Standort per Koordinaten oder Klick auf die Karte.</p>
+            </article>
+            <article class="lp-feature lp-reveal" style="--lp-delay:2">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/></svg>
+              <h3>Filter &amp; Suche</h3>
+              <p>Besucht, Merkliste oder Favoriten – mit einem Klick gefiltert. Dazu eine Textsuche über alle deine Orte.</p>
+            </article>
+            <article class="lp-feature lp-reveal">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg>
+              <h3>Routenplaner</h3>
+              <p>Startpunkt eingeben und Fahrzeit sowie Entfernung mit dem Auto sehen – und mit einem Klick in Google Maps weiter.</p>
+            </article>
+            <article class="lp-feature lp-reveal" style="--lp-delay:1">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg>
+              <h3>Privat oder mit Freunden</h3>
+              <p>Leg mehrere Accounts an: einen privaten und z.&nbsp;B. einen gemeinsamen, den du mit deiner Crew teilst. Jeder Account sieht nur seine eigenen Orte.</p>
+            </article>
+            <article class="lp-feature lp-reveal" style="--lp-delay:2">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <h3>Vorschau ohne Login</h3>
+              <p>Erst mal reinschauen? Die Karte lässt sich mit erfundenen Beispielorten ausprobieren – ganz ohne Account.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- So geht's -->
+        <ol class="lp-steps">
+          <li class="lp-step lp-reveal">
+            <span class="lp-step-num">1</span>
+            <h3>Account erstellen</h3>
+            <p>Benutzername und Passwort genügen – keine E-Mail-Adresse nötig.</p>
+          </li>
+          <li class="lp-step lp-reveal" style="--lp-delay:1">
+            <span class="lp-step-num">2</span>
+            <h3>Orte eintragen</h3>
+            <p>Auf die Karte klicken oder Koordinaten einfügen, Infos und Fotos dazu – fertig.</p>
+          </li>
+          <li class="lp-step lp-reveal" style="--lp-delay:2">
+            <span class="lp-step-num">3</span>
+            <h3>Tour planen</h3>
+            <p>Merkliste filtern, Route berechnen, Gefahren checken – und los.</p>
+          </li>
+        </ol>
+        <p class="lp-center lp-reveal"><button class="lp-btn lp-btn-ghost" onclick="openTutorial()">Schritt für Schritt im Tutorial ansehen →</button></p>
+      </div>
+    </section>
+
+    <!-- Galerie -->
+    <section class="lp-section" id="lp-gallery">
+      <div class="lp-container">
+        <div class="lp-head lp-reveal">
+          <p class="lp-eyebrow">03 · Eindrücke</p>
+          <h2 class="lp-h2">Die Schönheit <em>des Verfalls</em></h2>
+          <p class="lp-text">Ein paar Beispiele, was dich an solchen Orten erwartet. Fotos von Wikimedia Commons unter freien Lizenzen – keines davon zeigt einen Ort aus deiner Karte.</p>
+        </div>
+        <div class="lp-gallery">
+          <figure class="lp-shot lp-shot-tall lp-reveal">
+            <a href="https://commons.wikimedia.org/wiki/File:Staircase_of_the_abandoned_Central_Hotel_in_Annan,_Scotland_(DSCF8956).jpg" target="_blank" rel="noopener">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f6/Staircase_of_the_abandoned_Central_Hotel_in_Annan%2C_Scotland_%28DSCF8956%29.jpg/960px-Staircase_of_the_abandoned_Central_Hotel_in_Annan%2C_Scotland_%28DSCF8956%29.jpg" width="960" height="1438" loading="lazy" decoding="async" alt="Geschwungenes Treppenhaus mit rotem Teppich und Kronleuchter in einem verlassenen Hotel" />
+            </a>
+            <figcaption><b>Hotel</b> Central Hotel, Annan (Schottland)<small>Foto: Trougnouf (Benoit Brummer) · CC BY 4.0</small></figcaption>
+          </figure>
+          <figure class="lp-shot lp-shot-wide lp-reveal" style="--lp-delay:1">
+            <a href="https://commons.wikimedia.org/wiki/File:Flooded_interior_of_abandoned_factory.jpg" target="_blank" rel="noopener">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/Flooded_interior_of_abandoned_factory.jpg/960px-Flooded_interior_of_abandoned_factory.jpg" width="960" height="721" loading="lazy" decoding="async" alt="Überflutete Halle einer verlassenen Fabrik mit Säulen, die sich im Wasser spiegeln" />
+            </a>
+            <figcaption><b>Fabrik</b> Überflutete Fabrikhalle<small>Foto: saskialisette · CC BY-SA 4.0</small></figcaption>
+          </figure>
+          <figure class="lp-shot lp-reveal" style="--lp-delay:2">
+            <a href="https://commons.wikimedia.org/wiki/File:Azure_Swimming_Pool_in_Pripyat,_Ukraine.jpg" target="_blank" rel="noopener">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Azure_Swimming_Pool_in_Pripyat%2C_Ukraine.jpg/960px-Azure_Swimming_Pool_in_Pripyat%2C_Ukraine.jpg" width="960" height="640" loading="lazy" decoding="async" alt="Leeres, verfallenes Hallenbad mit großen Fenstern und Schutt am Boden" />
+            </a>
+            <figcaption><b>Sonstiges</b> Schwimmhalle „Asurnyj“, Prypjat<small>Foto: Quintin Soloviev · CC BY 4.0</small></figcaption>
+          </figure>
+          <figure class="lp-shot lp-reveal">
+            <a href="https://commons.wikimedia.org/wiki/File:Machinery_in_the_water_treatment_plant_of_an_abandoned_steel_factory_in_Oupeye,_Belgium_(DSCF3293).jpg" target="_blank" rel="noopener">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Machinery_in_the_water_treatment_plant_of_an_abandoned_steel_factory_in_Oupeye%2C_Belgium_%28DSCF3293%29.jpg/960px-Machinery_in_the_water_treatment_plant_of_an_abandoned_steel_factory_in_Oupeye%2C_Belgium_%28DSCF3293%29.jpg" width="960" height="679" loading="lazy" decoding="async" alt="Rohre und Maschinen in der Wasseraufbereitung eines stillgelegten Stahlwerks" />
+            </a>
+            <figcaption><b>Fabrik</b> Stahlwerk, Oupeye (Belgien)<small>Foto: Trougnouf · CC BY 4.0</small></figcaption>
+          </figure>
+          <figure class="lp-shot lp-reveal" style="--lp-delay:1">
+            <a href="https://commons.wikimedia.org/wiki/File:Abandoned_church_interior,_Shalalth.jpg" target="_blank" rel="noopener">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/8/81/Abandoned_church_interior%2C_Shalalth.jpg/960px-Abandoned_church_interior%2C_Shalalth.jpg" width="960" height="641" loading="lazy" decoding="async" alt="Innenraum einer verlassenen Holzkirche mit eingestürzten Teilen und Pflanzen" />
+            </a>
+            <figcaption><b>Kirche</b> Verlassene Kirche, Shalalth (Kanada)<small>Foto: Darren Kirby · CC BY-SA 2.0</small></figcaption>
+          </figure>
+          <figure class="lp-shot lp-reveal" style="--lp-delay:2">
+            <a href="https://commons.wikimedia.org/wiki/File:Spreepark_wheel.jpg" target="_blank" rel="noopener">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/b/bf/Spreepark_wheel.jpg/960px-Spreepark_wheel.jpg" width="960" height="720" loading="lazy" decoding="async" alt="Altes Riesenrad hinter kahlen Bäumen und verwildertem Gestrüpp" />
+            </a>
+            <figcaption><b>Freizeitpark</b> Riesenrad im Spreepark, Berlin<small>Foto: Nadia Nadienka · CC BY-SA 4.0</small></figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Regeln & Sicherheit -->
+    <section class="lp-section lp-section-alt" id="lp-rules">
+      <div class="lp-container">
+        <div class="lp-head lp-reveal">
+          <p class="lp-eyebrow">04 · Regeln &amp; Sicherheit</p>
+          <h2 class="lp-h2">Erkunden mit <em>Respekt</em></h2>
+        </div>
+
+        <div class="lp-warning lp-reveal" role="note">
+          <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>
+          <div>
+            <p class="lp-warning-title">Betreten ist oft verboten</p>
+            <p>Die meisten Lostplaces sind Privatbesitz oder abgesperrt. Wer ohne Erlaubnis hineingeht, begeht schnell <strong>Hausfriedensbruch</strong> – das ist eine Straftat. Frag den Eigentümer, nutze offizielle Führungen oder bleib draußen. Lostplaces ist eine private Sammlung und keine Aufforderung, fremde Grundstücke zu betreten.</p>
+          </div>
+        </div>
+
+        <div class="lp-rules">
+          <div class="lp-rule-col lp-reveal">
+            <h3 class="lp-h3">Der Urbex-Kodex</h3>
+            <p class="lp-motto">„Nimm nichts mit außer Fotos.<br />Lass nichts zurück außer Fußspuren.“</p>
+            <ul class="lp-list">
+              <li><b>Nichts zerstören.</b> Nichts aufbrechen, kein Vandalismus, keine Graffiti.</li>
+              <li><b>Nichts mitnehmen.</b> Auch keine „Andenken“ – der Ort soll so bleiben, wie du ihn gefunden hast.</li>
+              <li><b>Standorte nicht öffentlich posten.</b> Sonst kommen Plünderer und Sprayer. Koordinaten nur an Leute geben, denen du vertraust.</li>
+              <li><b>Respekt</b> vor dem Ort, seiner Geschichte, Eigentümern und Anwohnern.</li>
+            </ul>
+          </div>
+          <div class="lp-rule-col lp-rule-col-red lp-reveal" style="--lp-delay:1">
+            <h3 class="lp-h3">Sicherheit geht vor</h3>
+            <ul class="lp-list">
+              <li><b>Nie allein gehen</b> – und jemandem Bescheid sagen, wo du bist und wann du zurück sein willst.</li>
+              <li><b>Einsturzgefahr:</b> morsche Böden, Treppen und Decken, offene Schächte und Löcher.</li>
+              <li><b>Schadstoffe</b> wie Asbest oder Schimmel – Staub nicht einatmen, im Zweifel Atemschutz.</li>
+              <li><b>Ausrüstung:</b> feste Schuhe, Handschuhe, Taschenlampe, geladenes Handy, Erste-Hilfe-Set.</li>
+              <li><b>Wachdienst oder Polizei?</b> Ruhig bleiben, nicht weglaufen, freundlich sein und gehen.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Abschluss: Call-to-Action -->
+    <section class="lp-section lp-cta" id="lp-cta">
+      <div class="lp-container lp-cta-inner lp-reveal">
+        <h2 class="lp-cta-title">Bereit für die <span>erste Tour?</span></h2>
+        <p class="lp-text only-guest">Erstell dir in einer Minute einen Account – oder schau dir zuerst die Karte mit Beispielorten an.</p>
+        <p class="lp-text only-auth">Deine Karte wartet schon auf dich.</p>
+        <div class="lp-actions only-guest">
+          <button class="lp-btn lp-btn-primary lp-btn-lg" onclick="openAuth('register')">Account erstellen</button>
+          <button class="lp-btn lp-btn-outline lp-btn-lg" onclick="openMap()">Karte ansehen</button>
+        </div>
+        <div class="lp-actions only-auth">
+          <button class="lp-btn lp-btn-primary lp-btn-lg" onclick="openMap()">Zur Karte</button>
+        </div>
+        <p class="lp-cta-login only-guest">Schon einen Account? <button class="lp-link" onclick="openAuth('login')">Anmelden</button></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer mit Bild- und Karten-Credits -->
+  <footer class="lp-footer">
+    <div class="lp-container">
+      <div class="lp-footer-top">
+        <div>
+          <a class="lp-logo" href="#lp-top" data-lp-scroll>LOST<span>PLACES</span></a>
+          <p class="lp-footer-claim">Ein Hobbyprojekt unter Freunden. Vergessene Orte entdecken – mit Respekt.</p>
+        </div>
+        <div class="lp-footer-links">
+          <button class="lp-link" onclick="openTutorial()">Tutorial</button>
+          <button class="lp-link" onclick="openMap()">Karte</button>
+          <button class="lp-link only-guest" onclick="openAuth('login')">Anmelden</button>
+        </div>
+      </div>
+      <div class="lp-credits">
+        <div>
+          <p class="lp-credits-title">Fotos (Wikimedia Commons, zugeschnitten)</p>
+          <ul>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Staircase_of_the_abandoned_Central_Hotel_in_Annan,_Scotland_(DSCF8956).jpg" target="_blank" rel="noopener">Staircase of the abandoned Central Hotel in Annan</a> – Trougnouf (Benoit Brummer), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Flooded_interior_of_abandoned_factory.jpg" target="_blank" rel="noopener">Flooded interior of abandoned factory</a> – saskialisette, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Azure_Swimming_Pool_in_Pripyat,_Ukraine.jpg" target="_blank" rel="noopener">Azure Swimming Pool in Pripyat, Ukraine</a> – Quintin Soloviev, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Machinery_in_the_water_treatment_plant_of_an_abandoned_steel_factory_in_Oupeye,_Belgium_(DSCF3293).jpg" target="_blank" rel="noopener">Machinery in the water treatment plant of an abandoned steel factory in Oupeye</a> – Trougnouf, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Abandoned_church_interior,_Shalalth.jpg" target="_blank" rel="noopener">Abandoned church interior, Shalalth</a> – Darren Kirby, <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener">CC BY-SA 2.0</a></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Spreepark_wheel.jpg" target="_blank" rel="noopener">Spreepark wheel</a> – Nadia Nadienka, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>
+          </ul>
+        </div>
+        <div>
+          <p class="lp-credits-title">Karten &amp; Dienste</p>
+          <ul>
+            <li>Startseiten-Karte: Esri World Dark Gray Base – Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, and the GIS user community</li>
+            <li>Straßenkarte in der App: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</li>
+            <li>Satellitenbilder: © Esri World Imagery</li>
+            <li>Ortssuche: <a href="https://nominatim.org/" target="_blank" rel="noopener">Nominatim</a> · Routen: <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a></li>
+            <li>Kartenbibliothek: <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="lp-footer-bottom">Alle Beispielorte in der Vorschau sind frei erfunden.</p>
+    </div>
+  </footer>
+</div>
+<!-- LANDING:END -->
+
+<!-- ═════════ LOGIN-FENSTER (Overlay über Lobby oder Karte) ═════════ -->
+<!-- AUTH:START -->
 <div id="authScreen" style="display:none;">
-  <div class="auth-box">
-    <div class="auth-logo">LOST<span>PLACES</span></div>
-    <div class="auth-subtitle">Vergessene Orte entdecken</div>
-    <div class="auth-tabs">
-      <div class="auth-tab active" id="tabLogin"    onclick="switchAuthTab('login')">Anmelden</div>
-      <div class="auth-tab"        id="tabRegister" onclick="switchAuthTab('register')">Registrieren</div>
+  <div class="auth-box" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <button class="auth-close" onclick="closeAuth()" aria-label="Schließen">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="auth-brand">
+      <div class="auth-mark" aria-hidden="true">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      </div>
+      <div class="auth-logo" id="authTitle">LOST<span>PLACES</span></div>
+      <div class="auth-subtitle">Vergessene Orte entdecken</div>
+    </div>
+    <div class="auth-info" id="authInfo" role="status"></div>
+    <div class="auth-tabs" role="group" aria-label="Anmelden oder registrieren">
+      <button class="auth-tab active" id="tabLogin"    onclick="switchAuthTab('login')">Anmelden</button>
+      <button class="auth-tab"        id="tabRegister" onclick="switchAuthTab('register')">Registrieren</button>
     </div>
     <div class="auth-form">
-      <div>
-        <label class="auth-label">Benutzername</label>
-        <input class="auth-input" id="authUsername" placeholder="z.B. markus_privat" autocomplete="username"
-          onkeydown="if(event.key==='Enter') doAuth()" />
+      <div class="auth-field">
+        <label class="auth-label" for="authUsername">Benutzername</label>
+        <div class="auth-input-wrap">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          <input class="auth-input" id="authUsername" placeholder="z.B. markus_privat" autocomplete="username"
+            onkeydown="if(event.key==='Enter') doAuth()" />
+        </div>
       </div>
-      <div>
-        <label class="auth-label">Passwort</label>
-        <input class="auth-input" id="authPassword" type="password" placeholder="Mindestens 6 Zeichen"
-          autocomplete="current-password" onkeydown="if(event.key==='Enter') doAuth()" />
+      <div class="auth-field">
+        <label class="auth-label" for="authPassword">Passwort</label>
+        <div class="auth-input-wrap">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <input class="auth-input" id="authPassword" type="password" placeholder="Mindestens 6 Zeichen"
+            autocomplete="current-password" onkeydown="if(event.key==='Enter') doAuth()" />
+        </div>
       </div>
-      <div class="auth-error" id="authError"></div>
-      <button class="auth-btn" id="authSubmitBtn" onclick="doAuth()">Anmelden</button>
+      <div class="auth-error" id="authError" role="alert"></div>
+      <button class="auth-btn btn btn-primary btn-lg btn-block" id="authSubmitBtn" onclick="doAuth()">Anmelden</button>
     </div>
-    <div class="auth-hint" id="authHint">
-      Noch kein Account? Wechsle zu <b>Registrieren</b>.<br/>
-      Du kannst mehrere Accounts erstellen — z.B. einen privaten und einen mit Freunden geteilten.
-    </div>
+    <div class="auth-hint" id="authHint"></div>
   </div>
 </div>
+<!-- AUTH:END -->
 
-<!-- App -->
-<div id="appWrapper" style="display:none; flex-direction:column; flex:1; min-height:0;">
+<!-- ═════════ KARTEN-APP ═════════ -->
+<!-- APP:START -->
+<div id="appWrapper" style="display:none;">
 
-<header>
-  <div class="logo">LOST<span>PLACES</span></div>
+<header class="app-header">
+  <button class="btn-menu-toggle" onclick="toggleSidebar()" aria-label="Ortsliste ein-/ausblenden" title="Ortsliste">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+  </button>
+  <a class="logo" href="#" onclick="showLanding(); return false;" title="Zur Startseite">
+    <svg class="ic logo-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>LOST<span>PLACES</span>
+  </a>
   <div class="header-controls">
     <div class="city-search-wrap">
-      <input class="city-search-input" id="citySearchInput" placeholder="🔍  Stadt oder Ort suchen…" autocomplete="off"
-        oninput="onCityInput()" onkeydown="onCityKey(event)" />
-      <button class="city-search-btn" onclick="doSearchCity()">⌕</button>
+      <svg class="ic city-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input class="city-search-input" id="citySearchInput" placeholder="Stadt oder Ort suchen…" autocomplete="off"
+        aria-label="Stadt oder Ort suchen" oninput="onCityInput()" onkeydown="onCityKey(event)" />
+      <button class="city-search-btn" onclick="doSearchCity()" aria-label="Suchen" title="Suchen">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
       <div class="city-suggestions" id="citySuggestions"></div>
     </div>
-    <div class="map-switcher">
-      <button class="map-switch-btn active" id="btnStreet"    onclick="switchLayer('street')">Karte</button>
-      <button class="map-switch-btn"        id="btnSatellite" onclick="switchLayer('satellite')">Satellit</button>
+    <div class="map-switcher" role="group" aria-label="Kartenansicht">
+      <button class="map-switch-btn active" id="btnStreet"    onclick="switchLayer('street')">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Karte</button>
+      <button class="map-switch-btn"        id="btnSatellite" onclick="switchLayer('satellite')">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Satellit</button>
     </div>
   </div>
   <div class="header-right">
-    <div class="user-badge">👤 <span id="headerUsername"></span></div>
-    <button class="btn-add" onclick="openAddModal()">+ Ort hinzufügen</button>
-    <button class="btn-logout" onclick="doLogout()">Abmelden</button>
-    <button class="btn-menu-toggle" onclick="toggleSidebar()" aria-label="Menü">☰</button>
+    <span class="preview-badge only-preview" title="Du siehst Beispiel-Orte">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Vorschau</span>
+    <div class="user-badge only-auth" title="Angemeldet">
+      <span class="user-avatar" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+      <span id="headerUsername"></span>
+    </div>
+    <button class="btn btn-ghost btn-tutorial" onclick="openTutorial()" aria-label="Tutorial" title="Tutorial">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.7 1c0 2-2.9 2.6-2.9 4"/><path d="M12 17.5h.01"/></svg><span class="btn-label">Tutorial</span></button>
+    <button class="btn btn-primary btn-add" onclick="openAddModal()" title="Ort hinzufügen">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="btn-label">Ort hinzufügen</span></button>
+    <button class="btn btn-secondary btn-login only-guest" onclick="openAuth('login')" title="Anmelden">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg><span class="btn-label">Anmelden</span></button>
+    <button class="btn btn-ghost btn-logout only-auth" onclick="doLogout()" title="Abmelden">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg><span class="btn-label">Abmelden</span></button>
   </div>
 </header>
 
+<div class="preview-banner only-preview">
+  <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+  <span>Du siehst Beispiel-Orte. <a href="#" onclick="openAuth('register'); return false;">Account erstellen</a> oder
+  <a href="#" onclick="openAuth('login'); return false;">anmelden</a>, um eigene Orte zu speichern.</span>
+</div>
+
 <div class="app">
-  <aside class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Ortsliste">
     <div class="sidebar-header">
-      <div class="filter-row">
+      <div class="sidebar-title-row">
+        <h2 class="sidebar-title">Orte <span class="sidebar-count" id="placeCount"></span></h2>
+        <button class="sidebar-close" onclick="toggleSidebar()" aria-label="Liste schließen">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="search-field">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input class="search-box" id="searchInput" placeholder="Orte durchsuchen…" aria-label="Orte durchsuchen" oninput="renderSidebar()" />
+      </div>
+      <div class="filter-row" role="group" aria-label="Orte auf der Karte anzeigen">
         <button class="filter-btn active" id="fAll"      onclick="setVisFilter('all')">Alle</button>
-        <button class="filter-btn"        id="fVisited"  onclick="setVisFilter('visited')">Besucht</button>
-        <button class="filter-btn"        id="fWishlist" onclick="setVisFilter('wishlist')">Merkliste</button>
-        <button class="filter-btn"        id="fFav"      onclick="setVisFilter('fav')">★ Favoriten</button>
+        <button class="filter-btn"        id="fVisited"  onclick="setVisFilter('visited')"><i class="filter-dot dot-visited"></i>Besucht</button>
+        <button class="filter-btn"        id="fWishlist" onclick="setVisFilter('wishlist')"><i class="filter-dot dot-wishlist"></i>Merkliste</button>
+        <button class="filter-btn"        id="fFav"      onclick="setVisFilter('fav')">
+          <svg class="ic ic-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>Favoriten</button>
         <button class="filter-btn"        id="fNone"     onclick="setVisFilter('none')">Keine</button>
       </div>
-      <input class="search-box" id="searchInput" placeholder="Orte durchsuchen…" oninput="renderSidebar()" />
     </div>
     <div class="place-list" id="placeList">
       <div class="empty-list">Wird geladen…</div>
     </div>
+    <!-- Nur auf dem Handy sichtbar: Name + Abmelden (im Header ist dafür kein Platz) -->
+    <div class="sidebar-account only-auth">
+      <span class="user-avatar" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+      <div class="sidebar-account-text">
+        <div class="sidebar-account-label">Angemeldet als</div>
+        <div class="sidebar-account-name" id="sidebarUsername"></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="doLogout()">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Abmelden</button>
+    </div>
   </aside>
 
-  <div style="position:relative; flex:1; overflow:hidden; min-height:0;">
+  <div class="map-area">
     <div id="map"></div>
     <div class="map-hint" id="mapHint" style="opacity:0;">–</div>
-    <div class="pick-overlay" id="pickOverlay">📍 Auf die Karte klicken um Standort zu setzen — ESC zum Abbrechen</div>
+    <div class="pick-overlay" id="pickOverlay">
+      <span class="pick-pulse" aria-hidden="true"></span>
+      <span class="pick-text">Klicke auf die Karte, um den Standort zu setzen</span>
+      <button class="pick-cancel" onclick="cancelPickingLocation()">Abbrechen <kbd>Esc</kbd></button>
+    </div>
   </div>
 
-  <aside class="detail-panel" id="detailPanel">
+  <aside class="detail-panel" id="detailPanel" aria-label="Ortsdetails">
     <div class="detail-header">
       <span class="detail-title-label">Details</span>
-      <button class="btn-close" onclick="closeDetail()">✕</button>
+      <button class="btn-close" onclick="closeDetail()" aria-label="Details schließen" title="Schließen">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
     <div class="detail-body" id="detailBody"></div>
   </aside>
 </div>
 
-</div><!-- end appWrapper -->
 
+</div><!-- end appWrapper -->
+<!-- APP:END -->
+
+<!-- ═════════ FORMULAR, LIGHTBOX (gehören zur App) ═════════ -->
+<!-- MODALS:START -->
 <!-- Add/Edit Modal -->
 <div class="modal-backdrop" id="modalBackdrop">
-  <div class="modal">
-    <div class="modal-title" id="modalTitle">Neuen Ort eintragen</div>
-    <div class="form-group">
-      <label class="form-label">Name des Ortes *</label>
-      <input class="form-input" id="fieldName" placeholder="z.B. Verlassene Fabrik Ruhrgebiet" />
-    </div>
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Kategorie</label>
-        <select class="form-select" id="fieldCategory">
-          <option value="Fabrik">🏭 Fabrik / Industrie</option>
-          <option value="Krankenhaus">🏥 Krankenhaus / Sanatorium</option>
-          <option value="Schloss">🏰 Schloss / Herrenhaus</option>
-          <option value="Hotel">🏨 Hotel / Pension</option>
-          <option value="Kirche">⛪ Kirche / Kloster</option>
-          <option value="Schule">🏫 Schule / Universität</option>
-          <option value="Militär">🪖 Militär / Bunker</option>
-          <option value="Bahnhof">🚉 Bahnhof / Tunnel</option>
-          <option value="Freizeitpark">🎢 Freizeitpark</option>
-          <option value="Sonstiges">🏚 Sonstiges</option>
-        </select>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <div>
+        <div class="modal-eyebrow">Lostplace</div>
+        <div class="modal-title" id="modalTitle">Neuen Ort eintragen</div>
       </div>
-      <div class="form-group">
-        <label class="form-label">Favorit</label>
-        <button class="btn-fav" id="btnFav" onclick="toggleFav()">☆ Favorit</button>
-      </div>
+      <button class="btn-close modal-close" onclick="closeModal()" aria-label="Schließen" title="Schließen">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
     </div>
-    <div class="form-group">
-      <label class="form-label">Status</label>
-      <div class="status-toggle">
-        <button class="status-btn active-visited" id="btnVisited"  onclick="setStatus('visited')">✓ Bereits besucht</button>
-        <button class="status-btn"                id="btnWishlist" onclick="setStatus('wishlist')">★ Möchte ich besuchen</button>
-      </div>
-    </div>
-    <div class="form-row">
-      <div class="form-group">
-        <label class="form-label">Schwierigkeitsgrad</label>
-        <div class="difficulty-row" id="difficultyRow">
-          <button class="diff-btn active" onclick="setDifficulty(1)">1</button>
-          <button class="diff-btn" onclick="setDifficulty(2)">2</button>
-          <button class="diff-btn" onclick="setDifficulty(3)">3</button>
-          <button class="diff-btn" onclick="setDifficulty(4)">4</button>
-          <button class="diff-btn" onclick="setDifficulty(5)">5</button>
+
+    <div class="modal-body">
+      <!-- 1 · Grunddaten -->
+      <section class="form-section">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg>Grunddaten
         </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Zustand des Gebäudes</label>
-        <select class="form-select" id="fieldCondition">
-          <option value="Gut">Gut erhalten</option>
-          <option value="Mittel">Mittel</option>
-          <option value="Verfallen">Stark verfallen</option>
-          <option value="Ruine">Ruine</option>
-          <option value="Unbekannt">Unbekannt</option>
-        </select>
-      </div>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Besuchsdatum</label>
-      <input class="form-input" id="fieldDate" type="date" />
-    </div>
-    <div class="form-group">
-      <label class="form-label">⚠️ Gefahrenhinweise</label>
-      <input class="form-input" id="fieldDanger" placeholder="z.B. Einsturzgefahr, Schimmel, Wachdienst…" />
-    </div>
-    <div class="form-group">
-      <label class="form-label">Standort *</label>
-      <div class="coord-method-tabs">
-        <div class="coord-tab active" id="tabCoords" onclick="setCoordMethod('coords')">Koordinaten eingeben</div>
-        <div class="coord-tab"        id="tabCursor" onclick="setCoordMethod('cursor')">Auf Karte auswählen</div>
-      </div>
-      <div class="coord-panel active" id="panelCoords">
-        <div class="coord-row">
+        <div class="form-group">
+          <label class="form-label" for="fieldName">Name des Ortes <span class="req">*</span></label>
+          <input class="form-input" id="fieldName" placeholder="z.B. Verlassene Fabrik Ruhrgebiet" />
+        </div>
+        <div class="form-row">
           <div class="form-group">
-            <label class="form-label">Breitengrad (Lat)</label>
-            <input class="form-input" id="fieldLat" placeholder="48.2093" type="number" step="any" />
+            <label class="form-label" for="fieldCategory">Kategorie</label>
+            <select class="form-select" id="fieldCategory">
+              <option value="Fabrik">🏭 Fabrik / Industrie</option>
+              <option value="Krankenhaus">🏥 Krankenhaus / Sanatorium</option>
+              <option value="Schloss">🏰 Schloss / Herrenhaus</option>
+              <option value="Hotel">🏨 Hotel / Pension</option>
+              <option value="Kirche">⛪ Kirche / Kloster</option>
+              <option value="Schule">🏫 Schule / Universität</option>
+              <option value="Militär">🪖 Militär / Bunker</option>
+              <option value="Bahnhof">🚉 Bahnhof / Tunnel</option>
+              <option value="Freizeitpark">🎢 Freizeitpark</option>
+              <option value="Sonstiges">🏚 Sonstiges</option>
+            </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Längengrad (Lng)</label>
-            <input class="form-input" id="fieldLng" placeholder="16.3725" type="number" step="any" />
+            <span class="form-label">Favorit</span>
+            <button class="btn-fav" id="btnFav" onclick="toggleFav()">Als Favorit markieren</button>
           </div>
         </div>
-      </div>
-      <div class="coord-panel" id="panelCursor">
-        <button class="btn-pick-location" id="btnPickLocation" onclick="startPickingLocation()">
-          📍 Standort auf der Karte auswählen
-        </button>
-        <div class="pick-hint" id="pickHint">Noch kein Standort gewählt.</div>
-      </div>
+      </section>
+
+      <!-- 2 · Status & Bewertung -->
+      <section class="form-section">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-5M10 20V10M16 20V6M22 20V3"/></svg>Status &amp; Bewertung
+        </div>
+        <div class="form-group">
+          <span class="form-label">Status</span>
+          <div class="status-toggle" role="group" aria-label="Status">
+            <button class="status-btn active-visited" id="btnVisited"  onclick="setStatus('visited')">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Bereits besucht</button>
+            <button class="status-btn"                id="btnWishlist" onclick="setStatus('wishlist')">
+              <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Möchte ich besuchen</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <span class="form-label">Schwierigkeit</span>
+            <div class="difficulty-row" id="difficultyRow" role="group" aria-label="Schwierigkeit 1 bis 5">
+              <button class="diff-btn active" onclick="setDifficulty(1)" aria-label="Schwierigkeit 1">1</button>
+              <button class="diff-btn" onclick="setDifficulty(2)" aria-label="Schwierigkeit 2">2</button>
+              <button class="diff-btn" onclick="setDifficulty(3)" aria-label="Schwierigkeit 3">3</button>
+              <button class="diff-btn" onclick="setDifficulty(4)" aria-label="Schwierigkeit 4">4</button>
+              <button class="diff-btn" onclick="setDifficulty(5)" aria-label="Schwierigkeit 5">5</button>
+            </div>
+            <div class="diff-scale" aria-hidden="true"><span>leicht</span><span>extrem</span></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="fieldCondition">Zustand des Gebäudes</label>
+            <select class="form-select" id="fieldCondition">
+              <option value="Gut">Gut erhalten</option>
+              <option value="Mittel">Mittel</option>
+              <option value="Verfallen">Stark verfallen</option>
+              <option value="Ruine">Ruine</option>
+              <option value="Unbekannt">Unbekannt</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="fieldDate">Besuchsdatum</label>
+          <input class="form-input" id="fieldDate" type="date" />
+        </div>
+      </section>
+
+      <!-- 3 · Sicherheit -->
+      <section class="form-section form-section-danger">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>Sicherheit
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="fieldDanger">Gefahrenhinweise</label>
+          <input class="form-input" id="fieldDanger" placeholder="z.B. Einsturzgefahr, Schimmel, Wachdienst…" />
+        </div>
+      </section>
+
+      <!-- 4 · Standort -->
+      <section class="form-section">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Standort <span class="req">*</span>
+        </div>
+        <div class="coord-method-tabs" role="group" aria-label="Standort festlegen">
+          <button class="coord-tab active" id="tabCoords" onclick="setCoordMethod('coords')">Koordinaten eingeben</button>
+          <button class="coord-tab"        id="tabCursor" onclick="setCoordMethod('cursor')">Auf Karte auswählen</button>
+        </div>
+        <div class="coord-panel active" id="panelCoords">
+          <div class="coord-row">
+            <div class="form-group">
+              <label class="form-label" for="fieldLat">Breitengrad (Lat)</label>
+              <input class="form-input" id="fieldLat" placeholder="48.2093" type="number" step="any" inputmode="decimal" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="fieldLng">Längengrad (Lng)</label>
+              <input class="form-input" id="fieldLng" placeholder="16.3725" type="number" step="any" inputmode="decimal" />
+            </div>
+          </div>
+        </div>
+        <div class="coord-panel" id="panelCursor">
+          <button class="btn-pick-location" id="btnPickLocation" onclick="startPickingLocation()">Standort auf der Karte auswählen</button>
+          <div class="pick-hint" id="pickHint">Noch kein Standort gewählt.</div>
+        </div>
+      </section>
+
+      <!-- 5 · Notizen & Fotos -->
+      <section class="form-section">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Notizen &amp; Fotos
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="fieldNote">Notizen / Beschreibung</label>
+          <textarea class="form-textarea" id="fieldNote" placeholder="Was hast du dort gesehen?…"></textarea>
+        </div>
+        <div class="form-group">
+          <span class="form-label">Fotos</span>
+          <div class="photo-upload-area">
+            <input type="file" accept="image/*" multiple onchange="handlePhotoUpload(event)" aria-label="Fotos hochladen" />
+            <div class="upload-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg></div>
+            <div class="upload-text"><b>Bilder auswählen</b> oder hierher ziehen</div>
+          </div>
+          <div class="photo-preview-row" id="photoPreviewRow"></div>
+        </div>
+      </section>
     </div>
-    <div class="form-group">
-      <label class="form-label">Notizen / Beschreibung</label>
-      <textarea class="form-textarea" id="fieldNote" placeholder="Was hast du dort gesehen?…"></textarea>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Fotos hochladen</label>
-      <div class="photo-upload-area">
-        <input type="file" accept="image/*" multiple onchange="handlePhotoUpload(event)" />
-        <div class="upload-icon">📷</div>
-        <div class="upload-text">Bilder auswählen oder hierher ziehen</div>
-      </div>
-      <div class="photo-preview-row" id="photoPreviewRow"></div>
-    </div>
+
     <div class="modal-footer">
-      <button class="btn-cancel" onclick="closeModal()">Abbrechen</button>
-      <button class="btn-save"   onclick="savePlace()">Speichern</button>
+      <button class="btn btn-ghost btn-cancel" onclick="closeModal()">Abbrechen</button>
+      <button class="btn btn-primary btn-save" onclick="savePlace()">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Speichern</button>
     </div>
   </div>
 </div>
 
 <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <button class="lightbox-close" aria-label="Foto schließen" title="Schließen">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+  </button>
   <img id="lightboxImg" src="" alt="" />
 </div>
+<!-- MODALS:END -->
 
-<script>
-'use strict';
-
-// ── AUTH ──
-let authMode = 'login';
-
-function switchAuthTab(mode) {
-  authMode = mode;
-  document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
-  document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
-  document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Anmelden' : 'Account erstellen';
-  document.getElementById('authHint').innerHTML = mode === 'login'
-    ? 'Noch kein Account? Wechsle zu <b>Registrieren</b>.<br/>Du kannst mehrere Accounts erstellen.'
-    : 'Username ist dein Anmeldename.<br/>Mindestens 6 Zeichen für das Passwort.';
-  setAuthError('');
-}
-
-function setAuthError(msg) {
-  const el = document.getElementById('authError');
-  el.textContent = msg;
-  el.classList.toggle('show', !!msg);
-}
-
-async function doAuth() {
-  const username = document.getElementById('authUsername').value.trim().toLowerCase().replace(/\s+/g,'_');
-  const password = document.getElementById('authPassword').value;
-  if (!username) { setAuthError('Bitte einen Benutzernamen eingeben.'); return; }
-  if (password.length < 6) { setAuthError('Passwort muss mindestens 6 Zeichen haben.'); return; }
-  const email = username + '@lostplaces.app';
-  setAuthError('');
-  document.getElementById('authSubmitBtn').textContent = '…';
-  try {
-    let result;
-    if (authMode === 'login') {
-      result = await window._sb.auth.signInWithPassword({ email, password });
-    } else {
-      result = await window._sb.auth.signUp({ email, password, options: { data: { username } } });
-    }
-    if (result.error) throw result.error;
-    const user = result.data.user;
-    window._currentUser = { uid: user.id, username, email };
-    document.getElementById('authScreen').style.display = 'none';
-    document.getElementById('appWrapper').style.display = 'flex';
-    document.getElementById('headerUsername').textContent = username;
-    setTimeout(() => { map.invalidateSize(true); loadPlacesFromFirebase(); }, 300);
-  } catch(e) {
-    const msgs = {
-      'Invalid login credentials': 'Benutzername oder Passwort falsch.',
-      'User already registered': 'Dieser Benutzername ist bereits vergeben.',
-      'Password should be at least 6 characters': 'Passwort zu schwach (min. 6 Zeichen).',
-    };
-    setAuthError(msgs[e.message] || 'Fehler: ' + e.message);
-    document.getElementById('authSubmitBtn').textContent = authMode === 'login' ? 'Anmelden' : 'Account erstellen';
-  }
-}
-
-async function doLogout() {
-  if (!confirm('Wirklich abmelden?')) return;
-  await window._sb.auth.signOut();
-  window._currentUser = null;
-  clearMap();
-  places = [];
-  renderSidebar();
-  document.getElementById('authScreen').style.display = 'flex';
-  document.getElementById('appWrapper').style.display = 'none';
-}
-
-// ── SUPABASE DATA ──
-async function loadPlacesFromFirebase() {
-  showLoading(true);
-  try {
-    const uid = window._currentUser.uid;
-    const { data, error } = await window._sb.from('places').select('*').eq('user_id', uid);
-    if (error) throw error;
-    places = [];
-    clearMap();
-    (data || []).forEach(row => {
-      const p = { ...row.data, id: row.place_id };
-      places.push(p);
-    });
-    places.forEach(p => addMarker(p));
-    renderSidebar();
-    console.log('Geladen:', places.length, 'Orte');
-  } catch(e) {
-    console.error('Laden fehlgeschlagen:', e);
-  }
-  showLoading(false);
-}
-
-async function savePlaceToFirebase(place) {
-  const uid = window._currentUser.uid;
-  const { error } = await window._sb.from('places').upsert(
-    { place_id: place.id, user_id: uid, data: place },
-    { onConflict: 'place_id' }
-  );
-  if (error) console.error('Speichern fehlgeschlagen:', error);
-  else console.log('Gespeichert:', place.name);
-}
-
-async function deletePlaceFromFirebase(id) {
-  const uid = window._currentUser.uid;
-  const { error } = await window._sb.from('places').delete().eq('place_id', id).eq('user_id', uid);
-  if (error) console.error('Löschen fehlgeschlagen:', error);
-}
-
-function showLoading(on) {
-  document.getElementById('loadingOverlay').style.display = on ? 'flex' : 'none';
-}
-
-// ── MAP ──
-const CATEGORY_ICONS = {
-  'Fabrik':'🏭','Krankenhaus':'🏥','Schloss':'🏰','Hotel':'🏨',
-  'Kirche':'⛪','Schule':'🏫','Militär':'🪖','Bahnhof':'🚉',
-  'Freizeitpark':'🎢','Sonstiges':'🏚'
-};
-
-let places        = [];
-let editingId     = null;
-let pendingPhotos = [];
-let activeId      = null;
-let visFilter     = 'all';
-let formStatus    = 'visited';
-let coordMethod   = 'coords';
-let pickingMode   = false;
-let pickedLat     = null;
-let pickedLng     = null;
-let formFav       = false;
-let formDifficulty = 1;
-
-const LAYERS = {
-  street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }),
-  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri World Imagery', maxZoom: 19 })
-};
-
-const map = L.map('map', { center: [50, 14], zoom: 5, zoomControl: false, layers: [LAYERS.street], minZoom: 3, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1.0 });
-L.control.zoom({ position: 'bottomright' }).addTo(map);
-let currentLayer = 'street';
-
-const clusterGroup = L.markerClusterGroup({
-  maxClusterRadius: 50,
-  iconCreateFunction: function(cluster) {
-    const count = cluster.getChildCount();
-    const size = count < 10 ? 36 : 42;
-    return L.divIcon({ html: `<div class="cluster-icon">${count}</div>`, className: '', iconSize: [size, size], iconAnchor: [size/2, size/2] });
-  }
-});
-map.addLayer(clusterGroup);
-
-function switchLayer(name) {
-  if (name === currentLayer) return;
-  map.removeLayer(LAYERS[currentLayer]);
-  map.addLayer(LAYERS[name]);
-  currentLayer = name;
-  document.getElementById('btnStreet').classList.toggle('active', name === 'street');
-  document.getElementById('btnSatellite').classList.toggle('active', name === 'satellite');
-}
-
-map.on('click', (e) => {
-  if (pickingMode) {
-    pickedLat = e.latlng.lat; pickedLng = e.latlng.lng;
-    stopPickingLocation();
-    document.getElementById('pickHint').textContent = `✓ Gewählt: ${pickedLat.toFixed(5)}, ${pickedLng.toFixed(5)}`;
-    document.getElementById('btnPickLocation').classList.remove('picking');
-    document.getElementById('btnPickLocation').textContent = '📍 Standort neu auswählen';
-    showHint('Standort gesetzt ✓');
-  }
-});
-
-// City search
-let citySearchTimeout = null, citySuggestions = [];
-function onCityInput() { clearTimeout(citySearchTimeout); const val = document.getElementById('citySearchInput').value.trim(); if (val.length < 2) { closeCitySuggestions(); return; } citySearchTimeout = setTimeout(() => fetchCitySuggestions(val), 350); }
-function onCityKey(e) { if (e.key === 'Enter') doSearchCity(); if (e.key === 'Escape') closeCitySuggestions(); }
-async function fetchCitySuggestions(q) { try { const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=6`, { headers: { 'Accept-Language': 'de' } }); citySuggestions = await res.json(); renderCitySuggestions(); } catch(e) { closeCitySuggestions(); } }
-function renderCitySuggestions() { const box = document.getElementById('citySuggestions'); if (!citySuggestions.length) { closeCitySuggestions(); return; } box.innerHTML = citySuggestions.map((s,i) => `<div class="city-suggestion-item" onclick="selectCitySuggestion(${i})">${s.display_name}</div>`).join(''); box.classList.add('open'); }
-function selectCitySuggestion(i) { const s = citySuggestions[i]; document.getElementById('citySearchInput').value = s.display_name.split(',')[0]; closeCitySuggestions(); map.flyTo([parseFloat(s.lat), parseFloat(s.lon)], 14, { duration: 1.2 }); }
-function doSearchCity() { const val = document.getElementById('citySearchInput').value.trim(); if (!val) return; if (citySuggestions.length) { selectCitySuggestion(0); return; } fetchCitySuggestions(val).then(() => { if (citySuggestions.length) selectCitySuggestion(0); }); }
-function closeCitySuggestions() { document.getElementById('citySuggestions').classList.remove('open'); }
-document.addEventListener('click', e => { if (!e.target.closest('.city-search-wrap')) closeCitySuggestions(); });
-
-// Markers
-const markerMap = {};
-function makeIcon(place, highlight = false) {
-  const emoji = CATEGORY_ICONS[place.category] || '🏚';
-  const cls = highlight ? 'emoji-marker highlight' : `emoji-marker ${place.status}`;
-  const favDot = place.fav ? '<div class="fav-dot"></div>' : '';
-  return L.divIcon({ className: '', html: `<div class="${cls}">${emoji}${favDot}</div>`, iconSize: [36,36], iconAnchor: [18,18] });
-}
-function addMarker(place) {
-  const marker = L.marker([place.lat, place.lng], { icon: makeIcon(place) });
-  const diffStars = '●'.repeat(place.difficulty||1) + '○'.repeat(5-(place.difficulty||1));
-  marker.bindTooltip(`<b>${place.name}</b><br/><span style="font-size:11px;color:#999">${CATEGORY_ICONS[place.category]||''} ${place.category} · ${diffStars}</span>`, { direction: 'top' });
-  marker.on('click', () => openDetail(place.id));
-  markerMap[place.id] = marker;
-  clusterGroup.addLayer(marker);
-  applyVisibility(place);
-}
-function removeMarker(id) { if (markerMap[id]) { clusterGroup.removeLayer(markerMap[id]); delete markerMap[id]; } }
-function clearMap() { Object.keys(markerMap).forEach(id => removeMarker(id)); }
-function applyVisibility(place) {
-  if (!markerMap[place.id]) return;
-  let visible;
-  if (visFilter === 'none') visible = false;
-  else if (visFilter === 'all') visible = true;
-  else if (visFilter === 'fav') visible = !!place.fav;
-  else visible = place.status === visFilter;
-  if (visible) { if (!clusterGroup.hasLayer(markerMap[place.id])) clusterGroup.addLayer(markerMap[place.id]); }
-  else         { if (  clusterGroup.hasLayer(markerMap[place.id])) clusterGroup.removeLayer(markerMap[place.id]); }
-}
-function applyAllVisibility() { places.forEach(p => applyVisibility(p)); }
-
-function setVisFilter(f) {
-  visFilter = f;
-  ['fAll','fVisited','fWishlist','fFav','fNone'].forEach(id => document.getElementById(id).className = 'filter-btn');
-  const btnMap = { all:'fAll', visited:'fVisited', wishlist:'fWishlist', fav:'fFav', none:'fNone' };
-  const clsMap = { all:'active', visited:'active-green', wishlist:'active-blue', fav:'active-gold', none:'active' };
-  document.getElementById(btnMap[f]).classList.add('filter-btn', clsMap[f]);
-  applyAllVisibility(); renderSidebar();
-}
-
-function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
-
-function renderSidebar() {
-  const list   = document.getElementById('placeList');
-  const filter = document.getElementById('searchInput').value.toLowerCase();
-  const filtered = places.filter(p => p.name.toLowerCase().includes(filter) || p.category.toLowerCase().includes(filter));
-  const visited  = filtered.filter(p => p.status === 'visited');
-  const wishlist = filtered.filter(p => p.status === 'wishlist');
-  if (!filtered.length) {
-    list.innerHTML = `<div class="empty-list">${places.length === 0
-      ? 'Noch keine Lostplaces eingetragen.<br/><span class="empty-add-link" onclick="openAddModal()">+ Ort hinzufügen</span>'
-      : 'Keine Ergebnisse.'}</div>`;
-    return;
-  }
-  let html = '';
-  if (visited.length)  { html += `<div class="list-section-title"><span class="list-section-dot dot-visited"></span>Besucht (${visited.length})</div>` + visited.map(placeItemHtml).join(''); }
-  if (wishlist.length) { html += `<div class="list-section-title"><span class="list-section-dot dot-wishlist"></span>Möchte ich besuchen (${wishlist.length})</div>` + wishlist.map(placeItemHtml).join(''); }
-  list.innerHTML = html;
-}
-
-function placeItemHtml(p) {
-  const isActive = activeId === p.id;
-  const activeCls = isActive ? `active active-${p.status}` : '';
-  const tagCls = p.status === 'visited' ? 'tag-visited' : 'tag-wishlist';
-  const tagLabel = p.status === 'visited' ? '✓ Besucht' : '★ Merkliste';
-  const icon = CATEGORY_ICONS[p.category] || '🏚';
-  const favStar = p.fav ? '<span class="item-fav-star">★</span>' : '';
-  const diffDots = '●'.repeat(p.difficulty||1)+'○'.repeat(5-(p.difficulty||1));
-  return `<div class="place-item ${activeCls}" onclick="openDetail('${p.id}')">
-    <div class="place-item-name">${icon} ${escHtml(p.name)} ${favStar}</div>
-    <div class="place-item-meta">${diffDots} · ${p.condition||''}</div>
-    <span class="place-item-tag ${tagCls}">${tagLabel} — ${escHtml(p.category)}</span>
-  </div>`;
-}
-
-function openDetail(id) {
-  const place = places.find(p => p.id === id);
-  if (!place) return;
-  activeId = id; renderSidebar();
-  Object.entries(markerMap).forEach(([mid, m]) => m.setIcon(makeIcon(places.find(p=>p.id===mid), mid===id)));
-  map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), 13), { duration: 0.8 });
-  const photosHtml = place.photos && place.photos.length
-    ? `<div class="photo-grid">${place.photos.map((src,i) => `<img src="${src}" alt="Foto ${i+1}" onclick="openLightbox('${id}',${i})" />`).join('')}</div>`
-    : `<p class="no-photos">Keine Fotos vorhanden.</p>`;
-  const statusLabel = place.status === 'visited'
-    ? `<span class="place-item-tag tag-visited">✓ Besucht</span>`
-    : `<span class="place-item-tag tag-wishlist">★ Möchte ich besuchen</span>`;
-  const icon = CATEGORY_ICONS[place.category] || '🏚';
-  const favLabel = place.fav ? '<span class="detail-fav">★ Favorit</span>' : '';
-  const diffDots = '●'.repeat(place.difficulty||1)+'○'.repeat(5-(place.difficulty||1));
-  const dangerHtml = place.danger ? `<div class="detail-danger">⚠️ ${escHtml(place.danger)}</div>` : '';
-  const dateHtml   = place.date   ? `<div class="detail-meta-row">📅 Besucht am: <b>${place.date}</b></div>` : '';
-  const condHtml   = place.condition ? `<div class="detail-meta-row">🏗 Zustand: <b>${escHtml(place.condition)}</b></div>` : '';
-  document.getElementById('detailBody').innerHTML = `
-    <div class="detail-name">${icon} ${escHtml(place.name)} ${favLabel}</div>
-    <div class="detail-coords">${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}</div>
-    <div class="detail-meta-row">Schwierigkeit: <b>${diffDots}</b></div>
-    ${condHtml}${dateHtml}${dangerHtml}
-    ${statusLabel}<br/><br/>
-    ${photosHtml}
-    <div class="detail-note">${place.note ? escHtml(place.note) : '<span style="color:var(--muted);font-style:italic;">Keine Notizen.</span>'}</div>
-    <div class="detail-actions">
-      <button class="btn-edit"   onclick="openEditModal('${id}')">✎ Bearbeiten</button>
-      <button class="btn-delete" onclick="deletePlace('${id}')">🗑</button>
-    </div>
-    <div class="route-section">
-      <div class="route-title">🚗 Routenplaner</div>
-      <div class="route-input-row">
-        <input class="route-input" id="routeFrom" placeholder="Startpunkt…" onkeydown="if(event.key==='Enter') calcRoute('${id}')" />
-        <button class="btn-route" onclick="calcRoute('${id}')">Los</button>
-      </div>
-      <div class="route-result" id="routeResult"></div>
-    </div>`;
-  document.getElementById('detailPanel').classList.add('open');
-  document.getElementById('sidebar').classList.remove('open');
-}
-
-function closeDetail() {
-  document.getElementById('detailPanel').classList.remove('open');
-  activeId = null;
-  places.forEach(p => { if (markerMap[p.id]) markerMap[p.id].setIcon(makeIcon(p, false)); });
-  renderSidebar();
-}
-
-async function calcRoute(placeId) {
-  const place = places.find(p => p.id === placeId);
-  if (!place) return;
-  const fromRaw = document.getElementById('routeFrom').value.trim();
-  if (!fromRaw) { showRouteResult('<span class="route-error">Bitte Startpunkt eingeben.</span>'); return; }
-  showRouteResult('⏳ Route wird berechnet…');
-  try {
-    const geoRes  = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(fromRaw)}&format=json&limit=1`, { headers: { 'Accept-Language': 'de' } });
-    const geoData = await geoRes.json();
-    if (!geoData.length) { showRouteResult('<span class="route-error">Startpunkt nicht gefunden.</span>'); return; }
-    const fromLat = parseFloat(geoData[0].lat), fromLon = parseFloat(geoData[0].lon);
-    const osrmRes  = await fetch(`https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${place.lng},${place.lat}?overview=false`);
-    const osrmData = await osrmRes.json();
-    if (osrmData.code !== 'Ok' || !osrmData.routes.length) { showRouteResult('<span class="route-error">Keine Route gefunden.</span>'); return; }
-    const route = osrmData.routes[0];
-    const durationMin = Math.round(route.duration/60);
-    const distanceKm  = (route.distance/1000).toFixed(1);
-    const h = Math.floor(durationMin/60), m = durationMin%60;
-    const dStr = h > 0 ? `${h}h ${m}min` : `${m} min`;
-    const gmUrl = `https://www.google.com/maps/dir/?api=1&origin=${fromLat},${fromLon}&destination=${place.lat},${place.lng}&travelmode=driving`;
-    showRouteResult(`<div class="route-duration">🚗 ${dStr}</div><div class="route-distance">${distanceKm} km · Auto</div><div style="font-size:12px;color:var(--muted);margin-top:4px;">Von: ${escHtml(geoData[0].display_name.split(',').slice(0,2).join(','))}</div><a class="route-link" href="${gmUrl}" target="_blank">In Google Maps öffnen ↗</a>`);
-  } catch(e) { showRouteResult('<span class="route-error">Fehler beim Abrufen der Route.</span>'); }
-}
-function showRouteResult(html) { const el = document.getElementById('routeResult'); if (!el) return; el.innerHTML = html; el.classList.add('show'); }
-
-// Form helpers
-function setDifficulty(n) { formDifficulty = n; document.querySelectorAll('.diff-btn').forEach((btn,i) => btn.classList.toggle('active', i < n)); }
-function toggleFav() { formFav = !formFav; const btn = document.getElementById('btnFav'); btn.textContent = formFav ? '★ Favorit' : '☆ Favorit'; btn.classList.toggle('active', formFav); }
-
-function openAddModal() {
-  editingId = null; pendingPhotos = []; pickedLat = null; pickedLng = null; formFav = false; formDifficulty = 1;
-  document.getElementById('modalTitle').textContent = 'Neuen Ort eintragen';
-  ['fieldName','fieldLat','fieldLng','fieldNote','fieldDanger','fieldDate'].forEach(id => document.getElementById(id).value = '');
-  document.getElementById('fieldCategory').value = 'Fabrik';
-  document.getElementById('fieldCondition').value = 'Unbekannt';
-  document.getElementById('photoPreviewRow').innerHTML = '';
-  document.getElementById('pickHint').textContent = 'Noch kein Standort gewählt.';
-  document.getElementById('btnPickLocation').textContent = '📍 Standort auf der Karte auswählen';
-  document.getElementById('btnPickLocation').classList.remove('picking');
-  document.getElementById('btnFav').textContent = '☆ Favorit';
-  document.getElementById('btnFav').classList.remove('active');
-  setDifficulty(1); setStatus('visited'); setCoordMethod('coords');
-  document.getElementById('modalBackdrop').classList.add('open');
-}
-
-function openEditModal(id) {
-  const place = places.find(p => p.id === id);
-  if (!place) return;
-  editingId = id; pendingPhotos = [...(place.photos||[])]; pickedLat = place.lat; pickedLng = place.lng; formFav = !!place.fav; formDifficulty = place.difficulty||1;
-  document.getElementById('modalTitle').textContent = 'Ort bearbeiten';
-  document.getElementById('fieldName').value = place.name;
-  document.getElementById('fieldCategory').value = place.category;
-  document.getElementById('fieldLat').value = place.lat;
-  document.getElementById('fieldLng').value = place.lng;
-  document.getElementById('fieldNote').value = place.note||'';
-  document.getElementById('fieldDanger').value = place.danger||'';
-  document.getElementById('fieldDate').value = place.date||'';
-  document.getElementById('fieldCondition').value = place.condition||'Unbekannt';
-  document.getElementById('pickHint').textContent = `✓ Gewählt: ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`;
-  document.getElementById('btnPickLocation').textContent = '📍 Standort neu auswählen';
-  document.getElementById('btnFav').textContent = formFav ? '★ Favorit' : '☆ Favorit';
-  document.getElementById('btnFav').classList.toggle('active', formFav);
-  setDifficulty(formDifficulty); renderPhotoPreview(); setStatus(place.status||'visited'); setCoordMethod('coords');
-  document.getElementById('modalBackdrop').classList.add('open');
-}
-
-function closeModal() { if (pickingMode) stopPickingLocation(); document.getElementById('modalBackdrop').classList.remove('open'); pendingPhotos = []; editingId = null; }
-function setStatus(s) { formStatus = s; document.getElementById('btnVisited').className = 'status-btn'+(s==='visited'?' active-visited':''); document.getElementById('btnWishlist').className = 'status-btn'+(s==='wishlist'?' active-wishlist':''); }
-function setCoordMethod(m) { coordMethod = m; document.getElementById('tabCoords').classList.toggle('active', m==='coords'); document.getElementById('tabCursor').classList.toggle('active', m==='cursor'); document.getElementById('panelCoords').classList.toggle('active', m==='coords'); document.getElementById('panelCursor').classList.toggle('active', m==='cursor'); }
-
-function startPickingLocation() { pickingMode = true; document.getElementById('map').classList.add('picking-location'); document.getElementById('pickOverlay').classList.add('active'); document.getElementById('btnPickLocation').classList.add('picking'); document.getElementById('btnPickLocation').textContent = '⏳ Warte auf Klick…'; document.getElementById('modalBackdrop').style.pointerEvents = 'none'; document.getElementById('modalBackdrop').style.opacity = '0.15'; }
-function stopPickingLocation() { pickingMode = false; document.getElementById('map').classList.remove('picking-location'); document.getElementById('pickOverlay').classList.remove('active'); document.getElementById('modalBackdrop').style.pointerEvents = ''; document.getElementById('modalBackdrop').style.opacity = ''; }
-
-async function savePlace() {
-  const name = document.getElementById('fieldName').value.trim();
-  const cat  = document.getElementById('fieldCategory').value;
-  const note = document.getElementById('fieldNote').value.trim();
-  const danger = document.getElementById('fieldDanger').value.trim();
-  const date = document.getElementById('fieldDate').value;
-  const condition = document.getElementById('fieldCondition').value;
-  let lat, lng;
-  if (coordMethod === 'coords') { lat = parseFloat(document.getElementById('fieldLat').value); lng = parseFloat(document.getElementById('fieldLng').value); }
-  else { lat = pickedLat; lng = pickedLng; }
-  if (!name) { alert('Bitte einen Namen eingeben.'); return; }
-  if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) { alert('Bitte einen Standort festlegen.'); return; }
-  const placeData = { name, category: cat, status: formStatus, lat, lng, note, photos: [...pendingPhotos], fav: formFav, difficulty: formDifficulty, danger, date, condition };
-  if (editingId) {
-    const idx = places.findIndex(p => p.id === editingId);
-    places[idx] = { ...places[idx], ...placeData };
-    removeMarker(editingId);
-    addMarker(places[idx]);
-    await savePlaceToFirebase(places[idx]);
-  } else {
-    const id = 'p_' + Date.now();
-    const place = { id, ...placeData };
-    places.push(place);
-    addMarker(place);
-    await savePlaceToFirebase(place);
-  }
-  const wasEditing = editingId;
-  closeModal(); renderSidebar();
-  if (wasEditing) openDetail(wasEditing);
-}
-
-async function deletePlace(id) {
-  if (!confirm('Diesen Ort wirklich löschen?')) return;
-  places = places.filter(p => p.id !== id);
-  removeMarker(id);
-  await deletePlaceFromFirebase(id);
-  closeDetail(); renderSidebar();
-}
-
-function handlePhotoUpload(e) { Array.from(e.target.files).forEach(file => { const reader = new FileReader(); reader.onload = ev => { pendingPhotos.push(ev.target.result); renderPhotoPreview(); }; reader.readAsDataURL(file); }); e.target.value = ''; }
-function renderPhotoPreview() { document.getElementById('photoPreviewRow').innerHTML = pendingPhotos.map((src,i) => `<div class="photo-preview-item"><img src="${src}" alt="Vorschau"/><button class="photo-remove" onclick="removePhoto(${i})">×</button></div>`).join(''); }
-function removePhoto(i) { pendingPhotos.splice(i,1); renderPhotoPreview(); }
-
-function openLightbox(placeId, idx) { const place = places.find(p => p.id===placeId); if (!place||!place.photos) return; document.getElementById('lightboxImg').src = place.photos[idx]; document.getElementById('lightbox').classList.add('open'); }
-function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
-function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function showHint(msg) { const h = document.getElementById('mapHint'); h.textContent = msg; h.style.opacity = '1'; clearTimeout(h._t); h._t = setTimeout(() => { h.style.opacity = '0'; }, 2500); }
-
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (pickingMode) { stopPickingLocation(); return; } closeModal(); closeLightbox(); } });
-window.addEventListener('resize', () => { map.invalidateSize(); });
-document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target === document.getElementById('modalBackdrop')) closeModal(); });
-
-// Hide loading once Firebase is ready (handled by onAuthStateChanged)
-window.addEventListener('load', () => { setTimeout(() => { if (document.getElementById('loadingOverlay').style.display !== 'none') showLoading(false); }, 3000); });
-</script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script>
-    const SUPABASE_URL = 'https://umdsgbyllgvgirtgsfxl.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_tf1CqZVHfGQ2fy-yD4v_dQ_hNL0Iqr4';
-    const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    window._sb = _supabase;
-
-    async function initAuth() {
-      const { data: { session } } = await _supabase.auth.getSession();
-      if (session) {
-        window._currentUser = { uid: session.user.id, username: session.user.user_metadata.username || session.user.email.split('@')[0], email: session.user.email };
-        document.getElementById('authScreen').style.display = 'none';
-        document.getElementById('appWrapper').style.display = 'flex';
-        document.getElementById('headerUsername').textContent = window._currentUser.username;
-        document.getElementById('loadingOverlay').style.display = 'none';
-        setTimeout(() => { map.invalidateSize(true); loadPlacesFromFirebase(); }, 300);
-      } else {
-        document.getElementById('authScreen').style.display = 'flex';
-        document.getElementById('loadingOverlay').style.display = 'none';
-      }
-    }
-    initAuth();
-  </script>
+<!-- ═════════ SKRIPTE (Reihenfolge wichtig) ═════════ -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/demo.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/landing.js"></script>
+<script src="js/tutorial.js"></script>
 </body>
 </html>
