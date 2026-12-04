@@ -20,8 +20,18 @@
   --clan-no-line:      var(--danger-line);
   --clan-toast-bg:     rgba(26,26,29,0.97);
   --clan-popup-bg:     var(--surface);
+  --clan-vet:          #b98ae0;
+  --clan-vet-soft:     rgba(154,123,209,0.14);
+  --clan-vet-line:     rgba(154,123,209,0.42);
+  --clan-bar-bg:       rgba(20,20,23,0.96);
+  --clan-bar-halo:     rgba(0,0,0,0.25);
 }
 html[data-theme="light"] {
+  --clan-vet:          #6e4aa8;
+  --clan-vet-soft:     rgba(110,74,168,0.10);
+  --clan-vet-line:     rgba(110,74,168,0.38);
+  --clan-bar-bg:       rgba(255,252,246,0.97);
+  --clan-bar-halo:     rgba(60,45,20,0.10);
   --clan-backdrop:     rgba(40,34,26,0.42);
   --clan-mine:         rgba(170,130,60,0.14);
   --clan-mine-line:    rgba(150,112,48,0.4);
@@ -479,6 +489,93 @@ html[data-theme="light"] {
 .clan-popup-clan .clan-dot { width: 9px; height: 9px; }
 .clan-popup-meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
 
+/* ═════════ UPDATE 3 ═════════ */
+/* Rang Veteran (eigene Variable, Hell-Modus oben im :root-Block anpassbar) */
+.clan-role-veteran { background: var(--clan-vet-soft); border-color: var(--clan-vet-line); color: var(--clan-vet); }
+.clan-count-pill {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--r-pill); background: var(--clan-badge-bg); color: var(--clan-badge-ink);
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0; line-height: 1;
+}
+.clan-invites .clan-h3 { color: var(--text); }
+
+/* Clan-Liste: "Clan gründen" / "Mit Link beitreten" erst auf Klick */
+.clan-home-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.clan-fold {
+  margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--clan-card); animation: fadeIn 0.15s ease;
+}
+.clan-fold-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+/* Kopf: Knopf "Clan-Karte anzeigen" */
+.clan-head-map { flex-shrink: 0; }
+.clan-head-map .ic { color: var(--accent); }
+
+/* Filter in den Clan-Listen (wie bei der eigenen Liste: Suche + Filter-Knopf) */
+.clan-filter-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.clan-search { position: relative; flex: 1; min-width: 0; }
+.clan-search > .ic { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 15px; pointer-events: none; }
+.clan-search .clan-input { padding-left: 34px; height: 36px; }
+.clan-filter-btn { flex-shrink: 0; height: 36px; gap: 6px; }
+.clan-filter-btn.is-on { border-color: var(--accent-line); color: var(--text); background: var(--surface-2); }
+.clan-fpanel {
+  margin: -2px 0 12px; padding: 10px 12px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--panel); animation: fadeIn 0.15s ease;
+}
+.clan-fpanel .clan-label { margin-top: 8px; }
+.clan-fpanel .clan-label:first-child { margin-top: 0; }
+.clan-fpanel .clan-seg-btn .ic { font-size: 12px; }
+.clan-fpanel-reset { margin-top: 10px; font-size: 12.5px; }
+.clan-empty-small { padding: 16px; }
+
+/* Umfragen: Rauswurf / Ort entfernen */
+.clan-poll.is-type-kick { border-color: var(--danger-line); }
+.clan-poll.is-type-kick .clan-poll-q .ic { color: var(--danger); }
+.clan-poll.is-type-remove .clan-poll-q .ic { color: var(--danger); }
+.clan-poll-kick { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--clan-card); }
+.clan-poll-kick > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.clan-poll-reason { font-size: 12.5px; color: var(--text-2); overflow-wrap: anywhere; }
+
+/* Karte: Clan-Ort in beiden Listen */
+.clan-pin.is-both { box-shadow: 0 0 0 3px var(--clan-pin-ring), 0 0 0 5px var(--clan), 0 3px 10px var(--clan-pin-shadow); }
+.clan-popup-danger { color: var(--danger); }
+.clan-popup-note { margin-top: 4px; font-size: 12px; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; max-height: 90px; overflow-y: auto; }
+.clan-popup-own {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; margin-top: 8px; padding: 5px 8px; border-radius: var(--r-sm);
+  font-size: 12px; font-weight: 700; line-height: 1.35;
+}
+.clan-popup-own.is-visited { background: var(--green-soft); border: 1px solid var(--green-line); color: var(--green); }
+.clan-popup-own.is-wish    { background: var(--blue-soft);  border: 1px solid var(--blue-line);  color: var(--blue); }
+.clan-popup-own .clan-muted { font-weight: 400; }
+
+/* Hinweis-Balken "Clan-Karte: <Name> – beenden" (liegt in .map-area) */
+.clan-map-bar {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 650;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px);
+  padding: 7px 8px 7px 12px; border-radius: var(--r-pill);
+  background: var(--clan-bar-bg); color: var(--text);
+  border: 2px solid var(--clan, var(--accent)); box-shadow: var(--shadow-lg), 0 0 0 4px var(--clan-bar-halo);
+  animation: fadeIn 0.2s ease;
+}
+.clan-map-bar[hidden] { display: none; }
+.clan-map-bar-ic {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: 50%; background: var(--clan, var(--accent)); color: #fff; font-size: 16px;
+}
+.clan-map-bar-text { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; line-height: 1.25; }
+.clan-map-bar-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clan-map-bar-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clan-map-bar-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; flex-shrink: 0;
+  border-radius: var(--r-pill); border: 1px solid var(--danger-line); background: var(--danger-soft); color: var(--danger);
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.clan-map-bar-btn:hover { background: var(--danger); color: #fff; }
+.clan-map-bar-btn.is-ghost { border-color: var(--border-strong); background: transparent; color: var(--text-2); }
+.clan-map-bar-btn.is-ghost:hover { background: var(--surface-2); color: var(--text); }
+/* Während die Clan-Karte läuft, überdeckt der Auswahl-Hinweis den Balken nicht */
+body.clan-map-active .pick-overlay { top: 70px; }
+
 /* ═════════ BREITEN ═════════ */
 @media (max-width: 1600px) {
   .btn-clans .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -501,9 +598,16 @@ html[data-theme="light"] {
   .clan-card { flex-wrap: wrap; }
   .clan-invite .clan-card-actions { width: 100%; justify-content: flex-end; }
   .clan-toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .clan-head-map { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .clan-head-map span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .clan-map-bar { left: 10px; right: 10px; transform: none; max-width: none; border-radius: var(--r-lg); }
+  .clan-map-bar-text { flex: 1; }
 }
 @media (max-width: 480px) {
   .btn-clans { width: 36px; height: 36px; }
   .clan-member-actions { width: 100%; padding-left: 44px; }
   .clan-row-tools .clan-spacer { display: none; }
+  .clan-map-bar-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .clan-map-bar-btn { width: 34px; padding: 0; justify-content: center; }
+  .clan-map-bar-sub { white-space: normal; }
 }

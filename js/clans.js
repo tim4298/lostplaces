@@ -34,6 +34,11 @@
     gear:    '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     mail:    '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
     download:'<path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+    medal:   '<circle cx="12" cy="15" r="5"/><path d="M8.5 11 6 3h4l2 5 2-5h4l-2.5 8"/><path d="m12 13 .9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3z"/>',
+    kick:    '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 12-4.9"/><path d="m17 14 5 5M22 14l-5 5"/>',
+    filter:  '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/>',
+    search:  '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    chevron: '<path d="m6 9 6 6 6-6"/>',
   };
   function ic(name, cls) { return `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`; }
   // Text sicher ausgeben (escHtml aus app.js; Attribute immer in doppelten Anführungszeichen)
@@ -42,13 +47,23 @@
     return typeof escHtml === 'function' ? escHtml(s)
       : s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  const ROLE_LABEL = { leader: 'Anführer', vice: 'Vize-Anführer', member: 'Mitglied' };
-  const ROLE_ICON = { leader: 'crown', vice: 'shield', member: 'user' };
+  const ROLE_LABEL = { leader: 'Anführer', vice: 'Vize-Anführer', veteran: 'Veteran', member: 'Mitglied' };
+  const ROLE_ICON = { leader: 'crown', vice: 'shield', veteran: 'medal', member: 'user' };
+  // Rückfall, falls CATEGORY_ICONS (app.js) fehlt – gleiche 12 Kategorien
+  const CAT_FALLBACK = {
+    'Fabrik': '🏭', 'Krankenhaus': '🏥', 'Schloss': '🏰', 'Hotel': '🏨', 'Gasthaus': '🍺', 'Haus': '🏠',
+    'Kirche': '⛪', 'Schule': '🏫', 'Militär': '🪖', 'Bahnhof': '🚉', 'Freizeitpark': '🎢', 'Sonstiges': '🏗️',
+  };
+  const catMap = () => (typeof CATEGORY_ICONS !== 'undefined' && CATEGORY_ICONS) || CAT_FALLBACK;
   const LIST_LABEL = { visited: 'Gemeinsam besucht', wishlist: 'Wollen wir hin' };
   const SWATCHES = ['#c8a96e', '#e05c3a', '#5fa877', '#4f8bb8', '#9a7bd1', '#3fb5a8', '#e39a3b', '#d16a9c'];
   const DEFAULT_COLOR = '#c8a96e';
   const safeColor = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : DEFAULT_COLOR);
-  const catIcon = cat => (typeof CATEGORY_ICONS !== 'undefined' && CATEGORY_ICONS[cat]) || '🏗️';
+  const catIcon = cat => catMap()[cat] || CAT_FALLBACK[cat] || '🏗️';
+  // Status eigener Orte (Funktionen aus app.js, sonst einfacher Rückfall)
+  const ownVisited = p => (typeof window.isPlaceVisited === 'function' ? window.isPlaceVisited(p) : !!p && p.status !== 'wishlist');
+  const ownWish = p => (typeof window.isPlaceWishlist === 'function' ? window.isPlaceWishlist(p)
+    : !!p && (p.status === 'wishlist' || (p.status !== 'wishlist' && p.revisit === true)));
   const ownPlaces = () => (typeof places !== 'undefined' && Array.isArray(places) ? places : []);
   const hasMap = () => typeof map !== 'undefined' && map && typeof L !== 'undefined';
   const store = {
@@ -105,11 +120,15 @@
     sheetState: null, sheetCtrl: null,
     slot: null, slotToken: 0,
     joinPrompted: false, pollTimer: null,
+    homeForm: null,     // 'create' | 'join' | null – aufgeklapptes Formular in der Clan-Liste
+    placeFilter: {},    // je Liste: { q, cat, by }
+    clanMap: null,      // aktive Clan-Karte: { id, name, color, layer, count }
   };
   let overlay, panel, elHead, elTabs, elBody, elComposer, elSheet, elToast;
 
   const isMgr = () => !!(S.clan && (S.clan.my_role === 'leader' || S.clan.my_role === 'vice'));
   const isLeader = () => !!(S.clan && S.clan.my_role === 'leader');
+  const canInvite = () => !!(S.clan && (S.clan.can_invite != null ? S.clan.can_invite : S.clan.invite_code));
 
   /* ═════════ HEADER-KNOPF ═════════ */
   function decorateButton() {
@@ -238,6 +257,8 @@
       // Offener Clan nicht mehr in der Liste (entfernt / aufgelöst)? Beim Server
       // nachfragen – reloadClan wechselt dann mit Hinweis zur Clan-Liste.
       if (S.view === 'clan' && S.clanId && !S.clans.some(c => c.id === S.clanId)) reloadClan(false);
+      // Clan-Karte eines Clans, in dem man nicht mehr ist → beenden
+      if (S.clanMap && !S.clans.some(c => c.id === S.clanMap.id)) { hint('Clan-Karte beendet – du bist nicht mehr in diesem Clan.'); stopClanMap(); }
       ensureSubscription();
       if (S.mapOn) soon('map', loadMapPlaces, 200);
     } catch (e) {
@@ -254,6 +275,7 @@
         <div class="clan-eyebrow">${esc(opts.eyebrow)}</div>
         <h2 class="clan-title" id="clanTitle">${esc(opts.title)}</h2>
       </div>
+      ${opts.mapBtn ? `<button class="btn btn-secondary btn-sm clan-head-map" data-act="clan-map" title="Karte zeigt nur die Orte dieses Clans">${ic('map')}<span>Clan-Karte anzeigen</span></button>` : ''}
       <button class="clan-icon-btn" data-act="close" aria-label="Clan-Fenster schließen" title="Schließen">${ic('x')}</button>`;
   }
 
@@ -311,10 +333,16 @@
         <span class="clan-card-chev" aria-hidden="true">›</span>
       </button>`).join('');
 
+    // Eingaben der aufgeklappten Formulare über das Neuzeichnen retten
+    const keep = {};
+    ['clanNewName', 'clanNewDesc', 'clanJoinCode'].forEach(id => { const el = elBody.querySelector('#' + id); if (el) keep[id] = el.value; });
+    const keepColor = (elBody.querySelector('input[name="clanNewColor"]:checked') || {}).value;
+    const focusId = document.activeElement && elBody.contains(document.activeElement) ? document.activeElement.id : '';
+    const form = S.homeForm;
+
     elBody.innerHTML = `
       <div class="clan-home">
         ${errorMsg ? `<div class="clan-alert">${esc(errorMsg)}</div>` : ''}
-        ${S.invites.length ? `<section class="clan-section"><h3 class="clan-h3">${ic('mail')}Einladungen</h3>${inv}</section>` : ''}
         <section class="clan-section">
           <h3 class="clan-h3">${ic('users')}Meine Clans</h3>
           ${!S.loaded ? '<div class="clan-loading"><span class="clan-spinner"></span>Wird geladen…</div>'
@@ -326,27 +354,40 @@
                </div>`}
           ${S.clans.length ? `<div class="clan-row-tools">${mapToggleHtml()}</div>` : ''}
         </section>
-        <section class="clan-section">
-          <h3 class="clan-h3">${ic('plus')}Clan gründen</h3>
-          <div class="clan-form">
+        ${S.invites.length ? `<section class="clan-section clan-invites">
+          <h3 class="clan-h3">${ic('mail')}Clans, die dich eingeladen haben <span class="clan-count-pill">${S.invites.length}</span></h3>
+          ${inv}
+        </section>` : ''}
+        <section class="clan-section clan-home-actions">
+          <div class="clan-home-btns">
+            <button class="btn ${form === 'create' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-act="home-form" data-form="create" aria-expanded="${form === 'create'}">${ic('plus')}Clan gründen</button>
+            <button class="btn ${form === 'join' ? 'btn-primary' : 'btn-ghost'} btn-sm" data-act="home-form" data-form="join" aria-expanded="${form === 'join'}">${ic('link')}Mit Einladungslink beitreten</button>
+          </div>
+          ${form === 'create' ? `
+          <div class="clan-form clan-fold">
             <label class="clan-label" for="clanNewName">Name</label>
             <input class="clan-input" id="clanNewName" maxlength="40" placeholder="z.B. Ruhrpott-Crew" autocomplete="off" />
             <label class="clan-label" for="clanNewDesc">Beschreibung <span class="clan-opt">(optional)</span></label>
             <textarea class="clan-input clan-textarea" id="clanNewDesc" maxlength="300" rows="2" placeholder="Worum geht's in eurem Clan?"></textarea>
             <span class="clan-label">Farbe (für die Karte)</span>
-            ${swatchesHtml('clanNewColor', SWATCHES[(S.clans.length) % SWATCHES.length])}
-            <button class="btn btn-primary" data-act="create-clan">${ic('plus')}Clan gründen</button>
-            <p class="clan-note">Du wirst Anführer. Du kannst später Vize-Anführer ernennen und die Führung übergeben.</p>
-          </div>
-        </section>
-        <section class="clan-section">
-          <h3 class="clan-h3">${ic('link')}Mit Einladungslink beitreten</h3>
-          <div class="clan-inline">
-            <input class="clan-input" id="clanJoinCode" maxlength="300" placeholder="Link oder Code einfügen" autocomplete="off" />
-            <button class="btn btn-secondary" data-act="join-code">Beitreten</button>
-          </div>
+            ${swatchesHtml('clanNewColor', keepColor || SWATCHES[(S.clans.length) % SWATCHES.length])}
+            <div class="clan-fold-foot">
+              <button class="btn btn-primary" data-act="create-clan">${ic('plus')}Clan gründen</button>
+              <button class="btn btn-ghost" data-act="home-form" data-form="">Abbrechen</button>
+            </div>
+            <p class="clan-note">Du wirst Anführer. Du kannst später Vize-Anführer und Veteranen ernennen und die Führung übergeben.</p>
+          </div>` : ''}
+          ${form === 'join' ? `
+          <div class="clan-fold">
+            <div class="clan-inline">
+              <input class="clan-input" id="clanJoinCode" maxlength="300" placeholder="Link oder Code einfügen" autocomplete="off" aria-label="Einladungslink oder Code" />
+              <button class="btn btn-secondary" data-act="join-code">Beitreten</button>
+            </div>
+          </div>` : ''}
         </section>
       </div>`;
+    Object.keys(keep).forEach(id => { const el = elBody.querySelector('#' + id); if (el) el.value = keep[id]; });
+    if (focusId) { const el = elBody.querySelector('#' + focusId); if (el) el.focus(); }
   }
 
   /* ═════════ CLAN-ANSICHT ═════════ */
@@ -367,7 +408,7 @@
 
   function renderClanShell(c) {
     const cl = S.clan || c || {};
-    elHead.innerHTML = headHtml({ back: true, color: cl.color, eyebrow: ROLE_LABEL[cl.my_role || cl.role] ? 'Du bist ' + ROLE_LABEL[cl.my_role || cl.role] : 'Clan', title: cl.name || 'Clan' });
+    elHead.innerHTML = headHtml({ back: true, mapBtn: true, color: cl.color, eyebrow: ROLE_LABEL[cl.my_role || cl.role] ? 'Du bist ' + ROLE_LABEL[cl.my_role || cl.role] : 'Clan', title: cl.name || 'Clan' });
     const pl = (S.clan && S.clan.places) || [];
     const nV = pl.filter(p => p.list === 'visited').length, nW = pl.filter(p => p.list === 'wishlist').length;
     const nM = S.clan ? S.clan.members.length : (c && c.member_count) || '';
@@ -551,35 +592,54 @@
 
   function pollHtml(m) {
     const p = m.payload || {};
+    const type = p.type || 'add';               // 'add' | 'remove' | 'kick'
     const v = m.votes || { yes: 0, no: 0, mine: null, voters: [] };
     const yes = Number(v.yes) || 0, no = Number(v.no) || 0, total = yes + no;
     const status = p.status || 'open';
     const open = status === 'open';
-    const key = reg('m' + m.id, p.place, p.source, S.clanId);
+    const key = type === 'kick' ? '' : reg('m' + m.id, p.place, type === 'add' ? p.source : null, S.clanId);
     const yesNames = (v.voters || []).filter(x => x.vote).map(x => esc(x.username)).join(', ');
     const noNames = (v.voters || []).filter(x => !x.vote).map(x => esc(x.username)).join(', ');
+    // Wer entscheidet? Rauswurf: nur Anführer. Sonst: Anführer oder Vize.
+    const canDecide = type === 'kick' ? isLeader() : isMgr();
+    const isTarget = type === 'kick' && p.target && p.target === S.uid;
+    const canVote = open && !isTarget;
+    const whoDecides = type === 'kick' ? 'der Anführer entscheidet' : 'Anführer oder Vize entscheiden';
     let foot;
-    if (open && isMgr()) {
+    if (open && canDecide) {
       foot = `<div class="clan-poll-decide">
           <span>Du entscheidest:</span>
-          <button class="btn btn-primary btn-sm" data-act="decide" data-id="${Number(m.id)}" data-v="1">${ic('check')}Annehmen</button>
-          <button class="btn btn-danger btn-sm" data-act="decide" data-id="${Number(m.id)}" data-v="0">Ablehnen</button>
+          <button class="btn btn-primary btn-sm" data-act="decide" data-id="${Number(m.id)}" data-v="1" data-type="${esc(type)}">${ic('check')}Annehmen</button>
+          <button class="btn btn-danger btn-sm" data-act="decide" data-id="${Number(m.id)}" data-v="0" data-type="${esc(type)}">Ablehnen</button>
         </div>`;
     } else if (open) {
-      foot = `<div class="clan-poll-note">Die Stimmen sind ein Meinungsbild – der Anführer entscheidet.</div>`;
+      foot = `<div class="clan-poll-note">${isTarget ? 'Bei einer Abstimmung über dich darfst du nicht abstimmen. ' : ''}Die Stimmen sind ein Meinungsbild – ${whoDecides}.</div>`;
     } else {
+      const okText = type === 'kick' ? ' · ' + esc(p.target_name || 'Die Person') + ' wurde entfernt'
+        : type === 'remove' ? ' · aus der Liste entfernt' : ' · steht auf „Wollen wir hin“';
       foot = `<div class="clan-poll-result is-${status === 'accepted' ? 'yes' : 'no'}">
           ${ic(status === 'accepted' ? 'check' : 'x')}${status === 'accepted' ? 'Angenommen' : 'Abgelehnt'}${p.decided_by ? ' von ' + esc(p.decided_by) : ''}
-          ${status === 'accepted' ? ' · steht auf „Wollen wir hin“' : ''}
+          ${status === 'accepted' ? okText : ''}
         </div>`;
     }
-    return `<div class="clan-bubble clan-poll is-${esc(status)}">
-        <div class="clan-poll-q">${ic('poll')}${esc(m.body || 'Sollen wir dort hin?')}</div>
-        ${placeCardHtml(p.place, key, {})}
+    let main;
+    if (type === 'kick') {
+      main = `<div class="clan-poll-kick">
+          <span class="clan-avatar" aria-hidden="true">${esc(String(p.target_name || '?').charAt(0).toUpperCase())}</span>
+          <span><b>${esc(p.target_name || 'Unbekannt')}</b>${p.reason ? `<span class="clan-poll-reason">Grund: ${esc(p.reason)}</span>` : ''}</span>
+        </div>`;
+    } else {
+      main = (type === 'remove' ? `<div class="clan-card-kicker">${ic('trash')}Ort entfernen? · ${esc(LIST_LABEL[p.list] || '')}</div>` : '')
+        + placeCardHtml(p.place, key, {});
+    }
+    const qIcon = type === 'kick' ? 'kick' : type === 'remove' ? 'trash' : 'poll';
+    return `<div class="clan-bubble clan-poll is-${esc(status)} is-type-${esc(type)}">
+        <div class="clan-poll-q">${ic(qIcon)}${esc(m.body || 'Sollen wir dort hin?')}</div>
+        ${main}
         <div class="clan-votes">
-          <button class="clan-vote is-yes ${v.mine === true ? 'is-on' : ''}" data-act="vote" data-id="${Number(m.id)}" data-v="1" ${open ? '' : 'disabled'} aria-pressed="${v.mine === true}">
+          <button class="clan-vote is-yes ${v.mine === true ? 'is-on' : ''}" data-act="vote" data-id="${Number(m.id)}" data-v="1" ${canVote ? '' : 'disabled'} aria-pressed="${v.mine === true}">
             ${ic('thumbUp')}Ja <b>${yes}</b></button>
-          <button class="clan-vote is-no ${v.mine === false ? 'is-on' : ''}" data-act="vote" data-id="${Number(m.id)}" data-v="0" ${open ? '' : 'disabled'} aria-pressed="${v.mine === false}">
+          <button class="clan-vote is-no ${v.mine === false ? 'is-on' : ''}" data-act="vote" data-id="${Number(m.id)}" data-v="0" ${canVote ? '' : 'disabled'} aria-pressed="${v.mine === false}">
             ${ic('thumbDn')}Nein <b>${no}</b></button>
         </div>
         <div class="clan-vote-bar" aria-hidden="true"><i style="width:${total ? Math.round(yes / total * 100) : 0}%"></i></div>
@@ -647,44 +707,126 @@
   }
 
   /* ═════════ GEMEINSAME ORTE ═════════ */
+  // Eigener Ort an derselben Stelle? → { place, visited, wish } oder null
+  function ownNear(place) {
+    if (!place) return null;
+    const lat = Number(place.lat), lng = Number(place.lng);
+    if (!isFinite(lat) || !isFinite(lng)) return null;
+    let p = null;
+    if (typeof window.findOwnPlaceNear === 'function') {
+      try { p = window.findOwnPlaceNear(lat, lng, 60); } catch (e) { p = null; }
+    } else if (typeof L !== 'undefined') {
+      // Rückfall: selbst suchen (Luftlinie)
+      let best = Infinity;
+      ownPlaces().forEach(o => {
+        if (!isFinite(o.lat) || !isFinite(o.lng)) return;
+        const d = L.latLng(lat, lng).distanceTo([o.lat, o.lng]);
+        if (d <= 60 && d < best) { best = d; p = o; }
+      });
+    }
+    return p ? { place: p, visited: ownVisited(p), wish: ownWish(p) } : null;
+  }
+  function ownNearText(o) {
+    if (!o) return '';
+    return o.visited && o.wish ? 'Du warst schon dort und willst nochmal hin'
+      : o.visited ? 'Du warst schon dort' : 'Steht auf deiner Merkliste';
+  }
+
+  function filterState(list) {
+    if (!S.placeFilter[list]) S.placeFilter[list] = { q: '', cats: [], by: [], open: false };
+    return S.placeFilter[list];
+  }
+  function filterCount(f) { return f.cats.length + f.by.length; }
+
   function renderPlaces(list) {
     const items = (S.clan.places || []).filter(p => p.list === list);
+    const f = filterState(list);
     const intro = list === 'visited'
-      ? 'Orte, die ihr zusammen besucht habt. Jeder im Clan kann einen besuchten Ort teilen.'
+      ? 'Orte, die ihr zusammen besucht habt. Jeder im Clan kann einen besuchten Ort teilen. Entfernen dürfen nur Anführer und Vize – alle anderen können eine Umfrage starten.'
       : 'Orte, die ihr zusammen besuchen wollt. Vorschläge laufen über eine Umfrage im Chat – der Anführer (oder Vize) entscheidet.';
     const action = list === 'visited'
       ? `<button class="btn btn-secondary btn-sm" data-act="sheet-share" data-list="visited">${ic('plus')}Besuchten Ort teilen</button>`
       : `<button class="btn btn-secondary btn-sm" data-act="sheet-poll">${ic('poll')}Ort vorschlagen</button>`
         + (isMgr() ? `<button class="btn btn-ghost btn-sm" data-act="sheet-share" data-list="wishlist">${ic('plus')}Direkt hinzufügen</button>` : '');
-    const own = new Set(ownPlaces().map(p => p.id));
-    const cards = items.map(cp => {
-      const key = reg('cp' + cp.id, cp.place, cp.source_place_id, S.clanId, { cpId: cp.id });
-      const canRemove = isMgr() || cp.added_by_id === S.uid;
-      const isOwn = cp.source_place_id && own.has(cp.source_place_id);
-      return `<div class="clan-cp">
-          ${placeCardHtml(cp.place, key, { companions: cp.companions })}
-          <div class="clan-cp-foot">
-            <span class="clan-cp-by">von ${esc(cp.added_by)} · ${esc(fmtDate(cp.created_at))}${isOwn ? ' · <span class="clan-chip-mini">dein Ort</span>' : ''}</span>
-            <span class="clan-cp-actions">
-              ${!isOwn ? `<button class="btn btn-ghost btn-sm" data-act="cp-adopt" data-key="${esc(key)}" title="In meine eigenen Orte übernehmen">${ic('download')}Übernehmen</button>` : ''}
-              ${isMgr() && list === 'wishlist' ? `<button class="btn btn-ghost btn-sm" data-act="cp-move" data-id="${esc(cp.id)}" data-list="visited" title="Als gemeinsam besucht markieren">${ic('check')}Waren wir da</button>` : ''}
-              ${isMgr() && list === 'visited' ? `<button class="btn btn-ghost btn-sm" data-act="cp-move" data-id="${esc(cp.id)}" data-list="wishlist" title="Zurück auf „Wollen wir hin“">${ic('bookmark')}Nochmal hin</button>` : ''}
-              ${canRemove ? `<button class="btn btn-ghost btn-sm clan-danger-txt" data-act="cp-remove" data-id="${esc(cp.id)}" aria-label="Aus der Liste entfernen" title="Aus der Liste entfernen">${ic('trash')}</button>` : ''}
-            </span>
-          </div>
-        </div>`;
-    }).join('');
+    // Auswahl für den Filter: nur Kategorien/Personen, die in der Liste vorkommen
+    const cats = [...new Set(items.map(cp => (cp.place && cp.place.category) || 'Sonstiges'))];
+    const order = Object.keys(catMap());
+    cats.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    const people = [...new Set(items.map(cp => cp.added_by || 'Unbekannt'))].sort((a, b) => a.localeCompare(b, 'de'));
+    const n = filterCount(f);
+    const chip = (kind, val, label, on) =>
+      `<button class="clan-seg-btn ${on ? 'active' : ''}" data-act="cpf-toggle" data-kind="${kind}" data-val="${esc(val)}" aria-pressed="${on}">${label}</button>`;
+    const panel = f.open ? `
+      <div class="clan-fpanel" role="group" aria-label="Filter für diese Liste">
+        <span class="clan-label">Kategorie</span>
+        <div class="clan-seg">${cats.map(c => chip('cat', c, catIcon(c) + ' ' + esc(c), f.cats.includes(c))).join('') || '<span class="clan-muted">–</span>'}</div>
+        <span class="clan-label">Von wem</span>
+        <div class="clan-seg">${people.map(p => chip('by', p, ic('user') + esc(p), f.by.includes(p))).join('') || '<span class="clan-muted">–</span>'}</div>
+        ${n ? `<button class="clan-link-btn clan-fpanel-reset" data-act="cpf-reset">Filter zurücksetzen</button>` : ''}
+      </div>` : '';
     elBody.innerHTML = `
       <div class="clan-places">
         <p class="clan-intro">${intro}</p>
         <div class="clan-row-tools">${action}<span class="clan-spacer"></span>${mapToggleHtml()}</div>
-        ${items.length ? `<div class="clan-cp-list">${cards}</div>` : `
+        ${items.length ? `
+        <div class="clan-filter-row">
+          <div class="clan-search">
+            ${ic('search')}
+            <input class="clan-input" id="clanCpSearch" data-list="${esc(list)}" placeholder="In dieser Liste suchen…" aria-label="In dieser Liste suchen" autocomplete="off" />
+          </div>
+          <button class="btn btn-ghost btn-sm clan-filter-btn ${f.open || n ? 'is-on' : ''}" data-act="cpf-open" aria-expanded="${f.open}">
+            ${ic('filter')}Filter${n ? `<span class="clan-count-pill">${n}</span>` : ''}</button>
+        </div>
+        ${panel}
+        <div id="clanCpList"></div>` : `
           <div class="clan-empty">
             <div class="clan-empty-ic">${ic(list === 'visited' ? 'check' : 'bookmark')}</div>
             <div class="clan-empty-title">${list === 'visited' ? 'Noch keine gemeinsamen Orte' : 'Noch nichts geplant'}</div>
             <p>${list === 'visited' ? 'Teile einen Ort, den ihr zusammen besucht habt.' : 'Schlag einen Ort vor – im Chat wird abgestimmt.'}</p>
           </div>`}
       </div>`;
+    const inp = elBody.querySelector('#clanCpSearch');
+    if (inp) inp.value = f.q;
+    renderCpList(list);
+  }
+
+  function renderCpList(list) {
+    const box = elBody.querySelector('#clanCpList');
+    if (!box || !S.clan) return;
+    const f = filterState(list);
+    const q = f.q.trim().toLowerCase();
+    const all = (S.clan.places || []).filter(p => p.list === list);
+    const items = all.filter(cp => {
+      const pl = cp.place || {};
+      const cat = pl.category || 'Sonstiges';
+      if (f.cats.length && !f.cats.includes(cat)) return false;
+      if (f.by.length && !f.by.includes(cp.added_by || 'Unbekannt')) return false;
+      if (q && !(String(pl.name || '').toLowerCase().includes(q) || cat.toLowerCase().includes(q)
+        || String(cp.added_by || '').toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const own = new Set(ownPlaces().map(p => p.id));
+    const mgr = isMgr();
+    const cards = items.map(cp => {
+      const key = reg('cp' + cp.id, cp.place, cp.source_place_id, S.clanId, { cpId: cp.id });
+      const isOwn = cp.source_place_id && own.has(cp.source_place_id);
+      const near = isOwn ? null : ownNear(cp.place);
+      return `<div class="clan-cp">
+          ${placeCardHtml(cp.place, key, { companions: cp.companions })}
+          <div class="clan-cp-foot">
+            <span class="clan-cp-by">von ${esc(cp.added_by)} · ${esc(fmtDate(cp.created_at))}${isOwn ? ' · <span class="clan-chip-mini">dein Ort</span>' : ''}${near ? ` · <span class="clan-chip-mini">${esc(ownNearText(near))}</span>` : ''}</span>
+            <span class="clan-cp-actions">
+              ${!isOwn && !near ? `<button class="btn btn-ghost btn-sm" data-act="cp-adopt" data-key="${esc(key)}" title="In meine eigenen Orte übernehmen">${ic('download')}Übernehmen</button>` : ''}
+              ${mgr && list === 'wishlist' ? `<button class="btn btn-ghost btn-sm" data-act="cp-move" data-id="${esc(cp.id)}" data-list="visited" title="Als gemeinsam besucht markieren">${ic('check')}Waren wir da</button>` : ''}
+              ${mgr && list === 'visited' ? `<button class="btn btn-ghost btn-sm" data-act="cp-move" data-id="${esc(cp.id)}" data-list="wishlist" title="Zurück auf „Wollen wir hin“">${ic('bookmark')}Nochmal hin</button>` : ''}
+              ${mgr ? `<button class="btn btn-ghost btn-sm clan-danger-txt" data-act="cp-remove" data-id="${esc(cp.id)}" aria-label="Aus der Liste entfernen" title="Aus der Liste entfernen">${ic('trash')}</button>`
+                : `<button class="btn btn-ghost btn-sm" data-act="cp-remove-poll" data-id="${esc(cp.id)}" title="Umfrage „Ort entfernen?“ starten – Anführer oder Vize entscheidet">${ic('trash')}Entfernen vorschlagen</button>`}
+            </span>
+          </div>
+        </div>`;
+    }).join('');
+    box.innerHTML = items.length ? `<div class="clan-cp-list">${cards}</div>`
+      : `<div class="clan-empty clan-empty-small">Keine Treffer.${(f.q || filterCount(f)) ? ` <button class="clan-link-btn" data-act="cpf-reset">Suche und Filter zurücksetzen</button>` : ''}</div>`;
   }
 
   // Ort auf der Karte zeigen: eigener Ort → Detailansicht, sonst hinfliegen + Markierung
@@ -734,14 +876,23 @@
     const members = c.members.map(m => {
       const self = m.user_id === S.uid;
       let actions = '';
-      if (!self && me === 'leader') {
-        actions += m.role === 'vice'
-          ? `<button class="btn btn-ghost btn-sm" data-act="role" data-user="${esc(m.user_id)}" data-role="member">Vize entziehen</button>`
-          : `<button class="btn btn-ghost btn-sm" data-act="role" data-user="${esc(m.user_id)}" data-role="vice">${ic('shield')}Zum Vize</button>`;
-        actions += `<button class="btn btn-ghost btn-sm" data-act="role" data-user="${esc(m.user_id)}" data-role="leader">${ic('crown')}Führung übergeben</button>`;
+      const u = esc(m.user_id);
+      const roleBtn = (role, label, icon) => `<button class="btn btn-ghost btn-sm" data-act="role" data-user="${u}" data-role="${role}">${icon ? ic(icon) : ''}${label}</button>`;
+      if (!self && m.role !== 'leader') {
+        // Veteran: Anführer und Vize dürfen ernennen/zurückstufen (Vize nur bei Mitgliedern/Veteranen)
+        if ((me === 'leader' || me === 'vice') && m.role === 'member') actions += roleBtn('veteran', 'Zum Veteran', 'medal');
+        if ((me === 'leader' || me === 'vice') && m.role === 'veteran') actions += roleBtn('member', 'Veteran entziehen');
+        if (me === 'leader') {
+          actions += m.role === 'vice' ? roleBtn('member', 'Vize entziehen') : roleBtn('vice', 'Zum Vize', 'shield');
+          actions += roleBtn('leader', 'Führung übergeben', 'crown');
+        }
+        // Rauswurf-Abstimmung: Anführer gegen alle, Vize nicht gegen Vize
+        if (me === 'leader' || (me === 'vice' && m.role !== 'vice')) {
+          actions += `<button class="btn btn-ghost btn-sm" data-act="kick-poll" data-user="${u}" title="Abstimmung starten – der Anführer entscheidet">${ic('kick')}Rauswurf-Abstimmung</button>`;
+        }
       }
-      if (!self && m.role !== 'leader' && (me === 'leader' || (me === 'vice' && m.role === 'member'))) {
-        actions += `<button class="btn btn-ghost btn-sm clan-danger-txt" data-act="remove-member" data-user="${esc(m.user_id)}">Entfernen</button>`;
+      if (!self && m.role !== 'leader' && (me === 'leader' || (me === 'vice' && (m.role === 'member' || m.role === 'veteran')))) {
+        actions += `<button class="btn btn-ghost btn-sm clan-danger-txt" data-act="remove-member" data-user="${u}">Entfernen</button>`;
       }
       return `<div class="clan-member">
           <span class="clan-avatar" style="--clan:${safeColor(c.color)}" aria-hidden="true">${esc((m.username || '?').charAt(0).toUpperCase())}</span>
@@ -753,8 +904,8 @@
         </div>`;
     }).join('');
 
-    const canInvite = !!c.invite_code;
-    const link = canInvite ? inviteLink(c.invite_code) : '';
+    const mayInvite = canInvite() && !!c.invite_code;
+    const link = mayInvite ? inviteLink(c.invite_code) : '';
     const invites = (c.invites || []).map(i => `
       <div class="clan-pending">
         <span>${ic('mail')}<b>${esc(i.username)}</b> <span class="clan-muted">· eingeladen von ${esc(i.invited_by)}</span></span>
@@ -768,7 +919,7 @@
           <h3 class="clan-h3">${ic('users')}Mitglieder <span class="clan-muted">${c.members.length}</span></h3>
           <div class="clan-member-list">${members}</div>
         </section>
-        ${canInvite ? `
+        ${mayInvite ? `
         <section class="clan-section">
           <h3 class="clan-h3">${ic('plus')}Einladen</h3>
           <label class="clan-label" for="clanInviteName">Per Benutzername</label>
@@ -783,7 +934,7 @@
             <button class="btn btn-secondary btn-icon" data-act="copy-link" aria-label="Link kopieren" title="Link kopieren">${ic('copy')}</button>
             ${navigator.share ? `<button class="btn btn-secondary btn-icon" data-act="share-link" aria-label="Link teilen" title="Teilen">${ic('share')}</button>` : ''}
           </div>
-          <p class="clan-note">Wer den Link hat, kann beitreten. ${isMgr() ? `<button class="clan-link-btn" data-act="new-link">${ic('refresh')}Neuen Link erzeugen</button> – der alte funktioniert dann nicht mehr.` : ''}</p>
+          <p class="clan-note">Jeder Link gilt nur für <b>eine</b> Person: Sobald jemand damit beitritt, wird automatisch ein neuer erzeugt (steht dann hier). ${isMgr() ? `<button class="clan-link-btn" data-act="new-link">${ic('refresh')}Neuen Link erzeugen</button> – der alte funktioniert dann nicht mehr.` : ''}</p>
           ${invites ? `<label class="clan-label">Offene Einladungen</label><div class="clan-pending-list">${invites}</div>` : ''}
         </section>` : ''}
         ${me === 'leader' ? `
@@ -797,6 +948,7 @@
             <span class="clan-label">Farbe</span>
             ${swatchesHtml('clanEditColor', c.color)}
             <label class="clan-check"><input type="checkbox" id="clanEditInvite" ${c.members_can_invite ? 'checked' : ''} /> Mitglieder dürfen auch einladen</label>
+            <p class="clan-note">Vize-Anführer und Veteranen dürfen immer einladen.</p>
             <button class="btn btn-secondary" data-act="save-settings">${ic('check')}Speichern</button>
           </div>
         </section>` : ''}
@@ -808,7 +960,14 @@
       </div>`;
   }
 
-  function inviteLink(code) { return location.origin + location.pathname + '?join=' + encodeURIComponent(code); }
+  // Einladungslink immer auf die Basis-Adresse (nicht …/karte oder …/lobby). LP_BASE kommt aus js/auth.js.
+  function basePath() {
+    if (typeof LP_BASE === 'string' && LP_BASE) return LP_BASE;
+    let p = location.pathname.replace(/index\.html$/i, '').replace(/(?:^|\/)(?:lobby|karte)\/?$/i, '/');
+    if (!p.endsWith('/')) p = p.replace(/[^/]*$/, '');
+    return p || '/';
+  }
+  function inviteLink(code) { return location.origin + basePath() + '?join=' + encodeURIComponent(code); }
 
   async function copyText(text, inputEl) {
     try { await navigator.clipboard.writeText(text); toast('Link kopiert ✓'); }
@@ -914,12 +1073,22 @@
       <button class="clan-pick ${S.sheetState.pick && S.sheetState.pick.source === p.id ? 'is-on' : ''}" data-act="sheet-pick" data-src="${esc(p.id)}">
         <span class="clan-place-emoji" aria-hidden="true">${catIcon(p.category)}</span>
         <span class="clan-place-info"><span class="clan-place-name">${esc(p.name)}</span>
-        <span class="clan-place-meta">${esc(p.category)} · ${p.status === 'wishlist' ? 'Merkliste' : 'Besucht'}</span></span>
+        <span class="clan-place-meta">${esc(p.category)} · ${ownVisited(p) && ownWish(p) ? 'Besucht · nochmal hin' : ownVisited(p) ? 'Besucht' : 'Merkliste'}</span></span>
       </button>`).join('');
   }
 
+  // Standard-Liste im Clan: will (nochmal) hin → "Wollen wir hin", sonst "Gemeinsam besucht"
+  function defaultList(visited, wish) { return wish || !visited ? 'wishlist' : 'visited'; }
+  // Begleiter für den Clan: nur echte Accounts (companions), nie freie Namen (companionNames)
+  function accountCompanions(p) {
+    return p && ownVisited(p) && p.visitedWith === 'friends' && Array.isArray(p.companions) && p.companions.length
+      ? p.companions.slice() : null;
+  }
+
   function snapshot(p, withNote) {
-    const s = { name: p.name, category: p.category, lat: p.lat, lng: p.lng, difficulty: p.difficulty, condition: p.condition, danger: p.danger, date: p.date, status: p.status };
+    // Nur Recherche-Felder + Besuchsdatum (wenn besucht). Keine Fotos, keine freien Begleiter-Namen.
+    const s = { name: p.name, category: p.category, lat: p.lat, lng: p.lng, difficulty: p.difficulty, condition: p.condition, danger: p.danger, status: ownVisited(p) ? 'visited' : 'wishlist' };
+    if (ownVisited(p) && p.date) s.date = p.date;
     if (withNote && p.note) s.note = p.note;
     return s;
   }
@@ -927,11 +1096,10 @@
   function pickOwn(id) {
     const p = ownPlaces().find(x => x.id === id);
     if (!p) return;
-    const comps = p.visitedWith === 'friends' && Array.isArray(p.companions) ? p.companions : null;
-    setPick(p, p.id, '', comps);
-    if (S.sheetState && S.sheetState.mode === 'share' && S.sheetState.list === 'chat' && !S.sheetState.listTouched) {
-      // Vorschlag passend zum Status des Ortes
-      S.sheetState.list = p.status === 'wishlist' ? 'wishlist' : 'visited';
+    setPick(p, p.id, '', accountCompanions(p));
+    if (S.sheetState && S.sheetState.mode === 'share' && !S.sheetState.listTouched) {
+      // Vorschlag passend zum Status des Ortes ("nochmal hin" → "Wollen wir hin")
+      S.sheetState.list = defaultList(ownVisited(p), ownWish(p));
       updateSheetList();
     }
   }
@@ -996,7 +1164,7 @@
       if (msgId) await fetchOne(msgId);
       elBody.scrollTop = elBody.scrollHeight;
       reloadClan(true);
-      if (S.mapOn) soon('map', loadMapPlaces, 400);
+      afterPlacesChanged(400);
     });
   }
 
@@ -1042,6 +1210,7 @@
     await busy(btn, async () => {
       const info = await rpc('preview_invite_code', { p_code: code });
       if (!info) { toast('Der Einladungslink ist ungültig oder abgelaufen.', 'error'); return; }
+      if (info.used) { toast('Dieser Einladungslink wurde schon benutzt.', 'error'); return; }
       if (info.is_member) { await refreshOverview(); openClan(info.id); toast('Du bist schon in diesem Clan.'); return; }
       showJoinSheet(info, code);
     });
@@ -1061,6 +1230,12 @@
       case 'home': closeSheet(); S.view = 'home'; S.clanId = null; S.clan = null; S.messages = []; renderHome(); refreshOverview(); break;
       case 'open-clan': openClan(d.id); break;
       case 'tab': setTab(d.tab); break;
+      case 'home-form':
+        S.homeForm = d.form && S.homeForm !== d.form ? d.form : null;
+        renderHome();
+        { const f = panel.querySelector(S.homeForm === 'create' ? '#clanNewName' : '#clanJoinCode'); if (f) f.focus(); }
+        break;
+      case 'clan-map': startClanMap(S.clanId); break;
 
       case 'invite-accept':
         await busy(el, async () => {
@@ -1082,6 +1257,7 @@
         const col = (panel.querySelector('input[name="clanNewColor"]:checked') || {}).value || DEFAULT_COLOR;
         await busy(el, async () => {
           const id = await rpc('create_clan', { p_name: name, p_description: desc, p_color: col });
+          S.homeForm = null;
           await refreshOverview();
           openClan(id, 'members');
           toast('Clan gegründet ✓ – lade jetzt deine Leute ein.');
@@ -1098,6 +1274,7 @@
         await busy(el, async () => {
           const id = await rpc('join_by_code', { p_code: d.code });
           closeSheet();
+          S.homeForm = null;
           toast('Willkommen im Clan ✓');
           await refreshOverview();
           openClan(id);
@@ -1118,12 +1295,28 @@
         break;
       case 'decide': {
         const yes = d.v === '1';
-        if (!confirm(yes ? 'Ort annehmen? Er kommt auf „Wollen wir hin“.' : 'Vorschlag ablehnen?')) return;
+        const q = d.type === 'kick' ? (yes ? 'Abstimmung annehmen? Die Person wird aus dem Clan entfernt.' : 'Abstimmung ablehnen? Die Person bleibt im Clan.')
+          : d.type === 'remove' ? (yes ? 'Annehmen? Der Ort wird aus der Clan-Liste entfernt.' : 'Ablehnen? Der Ort bleibt in der Liste.')
+          : (yes ? 'Ort annehmen? Er kommt auf „Wollen wir hin“.' : 'Vorschlag ablehnen?');
+        if (!confirm(q)) return;
         await busy(el, async () => {
           await rpc('decide_clan_poll', { p_message: Number(d.id), p_accept: yes });
           await fetchOne(Number(d.id));
           reloadClan(true);
-          if (S.mapOn) soon('map', loadMapPlaces, 400);
+          afterPlacesChanged(400);
+        });
+        break;
+      }
+      case 'kick-poll': {
+        const m = S.clan.members.find(x => x.user_id === d.user);
+        const n = m ? m.username : 'diese Person';
+        const reason = prompt(`Abstimmung starten: Soll ${n} aus dem Clan geworfen werden?\nAlle sehen die Abstimmung (auch ${n}, darf aber nicht abstimmen). Der Anführer entscheidet.\n\nGrund (optional):`, '');
+        if (reason === null) return;
+        await busy(el, async () => {
+          const msgId = await rpc('create_kick_poll', { p_clan: S.clanId, p_user: d.user, p_reason: String(reason).trim() || null });
+          toast('Abstimmung gestartet ✓');
+          setTab('chat');
+          if (msgId) await fetchOne(msgId);
         });
         break;
       }
@@ -1134,12 +1327,33 @@
       case 'show-place': showPlace(d.key); break;
 
       case 'cp-move':
-        await busy(el, async () => { await rpc('move_clan_place', { p_id: d.id, p_list: d.list }); await reloadClan(true); if (S.mapOn) soon('map', loadMapPlaces, 300); });
+        await busy(el, async () => { await rpc('move_clan_place', { p_id: d.id, p_list: d.list }); await reloadClan(true); afterPlacesChanged(300); });
         break;
       case 'cp-remove':
         if (!confirm('Diesen Ort aus der Clan-Liste entfernen? (Deine eigenen Orte bleiben unverändert.)')) return;
-        await busy(el, async () => { await rpc('remove_clan_place', { p_id: d.id }); await reloadClan(true); if (S.mapOn) soon('map', loadMapPlaces, 300); });
+        await busy(el, async () => { await rpc('remove_clan_place', { p_id: d.id }); await reloadClan(true); afterPlacesChanged(300); });
         break;
+      case 'cp-remove-poll': {
+        const cp = (S.clan.places || []).find(x => x.id === d.id);
+        if (!confirm(`Umfrage starten: Soll „${cp && cp.place ? cp.place.name : 'dieser Ort'}“ aus der Liste entfernt werden?\nAnführer oder Vize entscheidet.`)) return;
+        await busy(el, async () => {
+          const msgId = await rpc('create_remove_poll', { p_clan_place: d.id, p_question: null });
+          toast('Umfrage gestartet ✓');
+          setTab('chat');
+          if (msgId) await fetchOne(msgId);
+        });
+        break;
+      }
+      case 'cpf-open': { const f = filterState(S.tab); f.open = !f.open; renderPlaces(S.tab); break; }
+      case 'cpf-toggle': {
+        const f = filterState(S.tab);
+        const arr = d.kind === 'cat' ? f.cats : f.by;
+        const i = arr.indexOf(d.val);
+        if (i >= 0) arr.splice(i, 1); else arr.push(d.val);
+        renderPlaces(S.tab);
+        break;
+      }
+      case 'cpf-reset': { const f = filterState(S.tab); f.q = ''; f.cats = []; f.by = []; renderPlaces(S.tab); break; }
       case 'cp-adopt': adoptPlace(d.key, el); break;
 
       case 'invite-user': {
@@ -1180,6 +1394,8 @@
         const n = m ? m.username : 'diese Person';
         const q = d.role === 'leader' ? `Führung an ${n} übergeben? Du wirst dann Vize-Anführer.`
           : d.role === 'vice' ? `${n} zum Vize-Anführer machen? Vize dürfen einladen, Mitglieder entfernen und Umfragen entscheiden.`
+          : d.role === 'veteran' ? `${n} zum Veteran ernennen? Veteranen dürfen immer einladen (per Name und Link).`
+          : m && m.role === 'veteran' ? `${n} den Veteran-Rang entziehen?`
           : `${n} den Vize-Rang entziehen?`;
         if (!confirm(q)) return;
         await busy(el, async () => { await rpc('set_member_role', { p_clan: S.clanId, p_user: d.user, p_role: d.role }); elBody.dataset.tab = ''; await reloadClan(true); refreshOverview(); });
@@ -1238,6 +1454,7 @@
     if (t.id === 'clanInput') autoGrow(t);
     else if (t.id === 'clanInviteName') soon('suggest', () => updateSuggest(t), 250);
     else if (t.id === 'clanSheetFilter' && S.sheetState) { S.sheetState.filter = t.value.trim(); renderPickList(); }
+    else if (t.id === 'clanCpSearch' && t.dataset.list) { filterState(t.dataset.list).q = t.value; renderCpList(t.dataset.list); }
   }
 
   function onKey(e) {
@@ -1295,7 +1512,7 @@
       m.bindPopup(popupHtml(p, clan, row.list, row.companions), { className: 'clan-popup' });
       S.mapLayer.addLayer(m);
     });
-    if (!map.hasLayer(S.mapLayer)) S.mapLayer.addTo(map);
+    if (!S.clanMap && !map.hasLayer(S.mapLayer)) S.mapLayer.addTo(map); // Clan-Karte aktiv → nur deren Orte
   }
 
   function setMapOn(on) {
@@ -1304,6 +1521,143 @@
     if (panel) panel.querySelectorAll('[data-act="map-toggle"]').forEach(cb => { cb.checked = S.mapOn; });
     if (S.mapOn) { loadMapPlaces(); toast('Clan-Orte werden auf der Karte gezeigt.'); }
     else if (S.mapLayer && hasMap()) map.removeLayer(S.mapLayer);
+  }
+
+  /* ═════════ CLAN-KARTE: nur die Orte eines Clans ═════════ */
+  // Eigene Marker ausblenden (app.js: setOwnPlacesVisible) – Rückfall: Cluster-Ebene direkt entfernen
+  function setOwnVisible(on) {
+    if (typeof window.setOwnPlacesVisible === 'function') { window.setOwnPlacesVisible(on); return; }
+    if (!hasMap() || typeof clusterGroup === 'undefined' || !clusterGroup) return;
+    if (on) { if (!map.hasLayer(clusterGroup)) map.addLayer(clusterGroup); }
+    else if (map.hasLayer(clusterGroup)) map.removeLayer(clusterGroup);
+  }
+
+  function clanMapPopup(entry, clan) {
+    const p = entry.place;
+    const lists = entry.lists.map(l => esc(LIST_LABEL[l] || l)).join(' + ');
+    const by = [...new Set(entry.by)].map(esc).join(', ');
+    const comps = [...new Set(entry.companions)];
+    const o = ownNear(p);
+    const diff = Number(p.difficulty) || 0;
+    return `<div class="clan-popup-body">
+        <div class="clan-popup-name">${catIcon(p.category)} ${esc(p.name)}</div>
+        <div class="clan-popup-clan"><span class="clan-dot" style="--clan:${safeColor(clan.color)}"></span>${esc(clan.name)} · ${lists}</div>
+        <div class="clan-popup-meta">${esc(p.category || 'Sonstiges')}${diff ? ' · Schwierigkeit ' + diff + '/5' : ''}${p.condition ? ' · ' + esc(p.condition) : ''}</div>
+        ${by ? `<div class="clan-popup-meta">geteilt von ${by}</div>` : ''}
+        ${comps.length ? `<div class="clan-popup-meta">mit ${comps.map(esc).join(', ')}</div>` : ''}
+        ${p.danger ? `<div class="clan-popup-meta clan-popup-danger">⚠ ${esc(p.danger)}</div>` : ''}
+        ${p.note ? `<div class="clan-popup-note">${esc(p.note)}</div>` : ''}
+        ${o ? `<div class="clan-popup-own ${o.visited ? 'is-visited' : 'is-wish'}">${ic(o.visited ? 'check' : 'bookmark')}${esc(ownNearText(o))}${o.place.name && o.place.name !== p.name ? ` <span class="clan-muted">(„${esc(o.place.name)}“)</span>` : ''}</div>` : ''}
+      </div>`;
+  }
+
+  function ensureClanMapBar() {
+    let bar = document.getElementById('clanMapBar');
+    if (bar) return bar;
+    bar = document.createElement('div');
+    bar.id = 'clanMapBar';
+    bar.className = 'clan-map-bar';
+    bar.setAttribute('role', 'status');
+    bar.hidden = true;
+    bar.addEventListener('click', e => {
+      if (e.target.closest('[data-cm="stop"]')) stopClanMap();
+      else if (e.target.closest('[data-cm="open"]') && S.clanMap) { const id = S.clanMap.id; openClans(); if (S.uid) openClan(id, 'visited'); }
+    });
+    const host = (hasMap() && map.getContainer && map.getContainer().parentElement) || document.body;
+    host.appendChild(bar);
+    return bar;
+  }
+
+  function paintClanMapBar() {
+    const bar = ensureClanMapBar();
+    const cm = S.clanMap;
+    if (!cm) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.style.setProperty('--clan', safeColor(cm.color));
+    bar.innerHTML = `
+      <span class="clan-map-bar-ic" aria-hidden="true">${ic('map')}</span>
+      <span class="clan-map-bar-text">Clan-Karte: <b>${esc(cm.name)}</b>
+        <span class="clan-map-bar-sub">${cm.loading ? 'wird geladen…' : cm.count ? cm.count + ' Ort' + (cm.count === 1 ? '' : 'e') + ' · deine eigenen sind ausgeblendet' : 'noch keine Orte in den Clan-Listen'}</span></span>
+      <button class="clan-map-bar-btn is-ghost" data-cm="open" title="Clan-Fenster öffnen">${ic('users')}<span>Clan</span></button>
+      <button class="clan-map-bar-btn" data-cm="stop">${ic('x')}<span>Beenden</span></button>`;
+    bar.hidden = false;
+  }
+
+  async function startClanMap(clanId) {
+    if (!clanId || !hasMap()) return;
+    const c = S.clans.find(x => x.id === clanId) || (S.clan && S.clan.id === clanId ? S.clan : null);
+    if (!c) return;
+    if (S.clanMap && S.clanMap.layer) map.removeLayer(S.clanMap.layer);
+    S.clanMap = { id: clanId, name: c.name, color: c.color, layer: L.layerGroup(), count: 0, loading: true, fitted: false };
+    closePanel();
+    if (S.tempMarker) { map.removeLayer(S.tempMarker); S.tempMarker = null; }
+    if (S.mapLayer && map.hasLayer(S.mapLayer)) map.removeLayer(S.mapLayer);
+    setOwnVisible(false);
+    S.clanMap.layer.addTo(map);
+    document.body.classList.add('clan-map-active');
+    paintClanMapBar();
+    await loadClanMap();
+  }
+
+  async function loadClanMap() {
+    const cm = S.clanMap;
+    if (!cm || !S.uid || !hasMap()) return;
+    let clan;
+    try { clan = await rpc('get_clan', { p_clan: cm.id }); }
+    catch (e) {
+      if (S.clanMap !== cm) return;
+      hint(/nicht in diesem Clan/i.test((e && e.message) || '') ? 'Du bist nicht mehr in diesem Clan.' : 'Clan-Karte: ' + errText(e));
+      stopClanMap();
+      return;
+    }
+    if (S.clanMap !== cm) return;
+    cm.name = clan.name; cm.color = clan.color;
+    // Gleicher Ort in beiden Listen → ein Marker
+    const groups = new Map();
+    (clan.places || []).forEach(cp => {
+      const p = cp.place || {};
+      const lat = Number(p.lat), lng = Number(p.lng);
+      if (!isFinite(lat) || !isFinite(lng)) return;
+      const k = cp.source_place_id ? 's:' + cp.source_place_id : 'c:' + lat.toFixed(5) + ',' + lng.toFixed(5);
+      let g = groups.get(k);
+      if (!g) { g = { place: p, lat, lng, lists: [], by: [], companions: [] }; groups.set(k, g); }
+      if (!g.lists.includes(cp.list)) g.lists.push(cp.list);
+      if (cp.added_by) g.by.push(cp.added_by);
+      (cp.companions || []).forEach(x => g.companions.push(x));
+    });
+    cm.layer.clearLayers();
+    const bounds = [];
+    groups.forEach(g => {
+      const cls = g.lists.length > 1 ? 'is-both' : 'is-' + g.lists[0];
+      const m = L.marker([g.lat, g.lng], { icon: clanIcon(g.place, clan.color, cls), riseOnHover: true });
+      m.bindPopup(() => clanMapPopup(g, clan), { className: 'clan-popup', maxWidth: 280 });
+      m.bindTooltip(esc(g.place.name), { direction: 'top', offset: [0, -30], className: 'lp-tooltip' });
+      cm.layer.addLayer(m);
+      bounds.push([g.lat, g.lng]);
+    });
+    cm.count = groups.size;
+    cm.loading = false;
+    paintClanMapBar();
+    if (!cm.fitted && bounds.length) {
+      cm.fitted = true;
+      if (bounds.length === 1) map.flyTo(bounds[0], Math.max(map.getZoom(), 14), { duration: 0.8 });
+      else map.flyToBounds(bounds, { padding: [60, 60], maxZoom: 15, duration: 0.8 });
+    }
+  }
+
+  function stopClanMap() {
+    const cm = S.clanMap;
+    S.clanMap = null;
+    if (cm && cm.layer && hasMap()) map.removeLayer(cm.layer);
+    document.body.classList.remove('clan-map-active');
+    paintClanMapBar();
+    if (window._currentUser) setOwnVisible(true);
+    if (S.mapOn) soon('map', loadMapPlaces, 50);
+  }
+
+  // Nach Änderungen an Clan-Listen: Karten-Ebenen neu laden
+  function afterPlacesChanged(ms) {
+    if (S.mapOn) soon('map', loadMapPlaces, ms || 300);
+    if (S.clanMap) soon('clanmap', loadClanMap, ms || 300);
   }
 
   /* ═════════ ECHTZEIT ═════════ */
@@ -1349,6 +1703,7 @@
       if (viewing) soon('clan', () => reloadClan(true), 400);
       if (row.kind === 'system') soon('overview', refreshOverview, 800);
       if (S.mapOn) soon('map', loadMapPlaces, 800);
+      if (S.clanMap && S.clanMap.id === row.clan_id) soon('clanmap', loadClanMap, 800);
     }
   }
 
@@ -1392,11 +1747,13 @@
     closePanel();
     if (S.mapLayer && hasMap()) map.removeLayer(S.mapLayer);
     if (S.tempMarker && hasMap()) map.removeLayer(S.tempMarker);
+    if (S.clanMap) stopClanMap();
     Object.keys(timers).forEach(k => clearTimeout(timers[k]));
     Object.assign(S, {
       uid: null, username: null, clans: [], invites: [], loaded: false,
       view: 'home', clanId: null, clan: null, tab: 'chat', messages: [], hasMore: false,
       mapLayer: null, tempMarker: null, reg: {}, slot: null,
+      homeForm: null, placeFilter: {}, clanMap: null,
     });
     if (elComposer) { elComposer.innerHTML = ''; elComposer.dataset.clan = ''; }
     updateBadge();
@@ -1438,11 +1795,11 @@
     if (!S.loaded) await refreshOverview();
     if (token !== S.slotToken || !S.clans.length) return;
     const last = store.get('lp-clan-last');
-    const status = (place && place.status) || (typeof formStatus !== 'undefined' ? formStatus : 'visited');
+    const flags = formFlags(place);
     const st = {
       container, enabled: false, touched: false, note: false,
       clanId: S.clans.some(c => c.id === last) ? last : S.clans[0].id,
-      list: status === 'wishlist' ? 'wishlist' : 'visited',
+      list: defaultList(flags.visited, flags.wish),
     };
     S.slot = st;
     container.hidden = false;
@@ -1478,6 +1835,7 @@
         : st.list === 'chat' ? 'Wird nur als Nachricht im Chat gezeigt.' : '';
       h.hidden = !h.textContent;
     };
+    st.paint = paint;
     const slotEl = container.querySelector(".clan-slot");
     slotEl.addEventListener('change', ev => {
       const t = ev.target;
@@ -1494,20 +1852,26 @@
     paint();
   }
 
-  // Statuswechsel im Formular → Vorschlag im Slot anpassen (solange nicht selbst gewählt)
+  // Status im Formular: "Besucht" / "Möchte ich besuchen" (beides möglich). Globale Variablen aus app.js.
+  function formFlags(place) {
+    if (place) return { visited: ownVisited(place), wish: ownWish(place) };
+    if (typeof formVisited !== 'undefined' && typeof formWish !== 'undefined') return { visited: !!formVisited, wish: !!formWish };
+    const s = typeof formStatus !== 'undefined' ? formStatus : 'wishlist';
+    return { visited: s !== 'wishlist', wish: s === 'wishlist' };
+  }
+
+  // Statuswechsel im Formular → Vorschlag im Slot anpassen (solange nicht selbst gewählt).
+  // Nach dem Klick kurz warten, bis app.js die Status-Variablen gesetzt hat.
   document.addEventListener('click', e => {
     const st = S.slot;
     if (!st || st.touched || !st.container.isConnected) return;
-    const b = e.target.closest('#btnVisited, #btnWishlist');
-    if (!b) return;
-    st.list = b.id === 'btnWishlist' ? 'wishlist' : 'visited';
-    st.container.querySelectorAll('[data-slot-list]').forEach(x => {
-      x.classList.toggle('active', x.dataset.slotList === st.list);
-      x.setAttribute('aria-checked', x.dataset.slotList === st.list);
-    });
-    const c = S.clans.find(x => x.id === st.clanId);
-    const h = st.container.querySelector('[data-slot="hint"]');
-    if (h) { h.textContent = st.list === 'wishlist' && c && c.role === 'member' ? 'Als Mitglied startet das eine Umfrage – der Anführer entscheidet.' : ''; h.hidden = !h.textContent; }
+    if (!e.target.closest('#btnVisited, #btnWishlist, .status-toggle')) return;
+    setTimeout(() => {
+      if (S.slot !== st || st.touched) return;
+      const f = formFlags(null);
+      st.list = defaultList(f.visited, f.wish);
+      if (st.paint) st.paint();
+    }, 0);
   });
 
   // onPlaceSaved(place): nach dem Speichern teilen, falls "Im Clan teilen" angehakt war
@@ -1515,8 +1879,8 @@
     const st = S.slot;
     S.slot = null;
     if (!st || !st.enabled || !st.clanId || !place || !S.uid) return null;
-    const list = st.touched ? st.list : (place.status === 'wishlist' ? 'wishlist' : 'visited');
-    const comps = place.visitedWith === 'friends' && Array.isArray(place.companions) ? place.companions : null;
+    const list = st.touched ? st.list : defaultList(ownVisited(place), ownWish(place));
+    const comps = accountCompanions(place); // nur Accounts, keine freien Namen (companionNames)
     try {
       const res = await rpc('share_place_to_clan', {
         p_clan: st.clanId, p_place: snapshot(place, st.note), p_source: place.id || null,
@@ -1525,7 +1889,7 @@
       store.set('lp-clan-last', st.clanId);
       const c = S.clans.find(x => x.id === st.clanId);
       hint(res && res.status === 'poll' ? `Umfrage in „${c ? c.name : 'Clan'}“ gestartet` : `In „${c ? c.name : 'Clan'}“ geteilt ✓`);
-      if (S.mapOn) soon('map', loadMapPlaces, 500);
+      afterPlacesChanged(500);
       if (S.open && S.clanId === st.clanId) reloadClan(true);
       return res;
     } catch (e) {

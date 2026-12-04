@@ -36,14 +36,29 @@ html[data-theme="light"] .leaflet-container { background: var(--map-gl-bg); }
 /* ── Optionen-Knopf + Menü ── */
 .map-options { position: relative; flex-shrink: 0; }
 .map-opt-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 38px; height: 38px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 38px; height: 38px; padding: 0 11px 0 10px;
   background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md);
-  color: var(--muted); font-size: 17px;
+  color: var(--muted); font-size: 17px; white-space: nowrap;
   transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast);
 }
 .map-opt-btn:hover, .map-opt-btn.active { color: var(--accent); border-color: var(--accent-line); }
 .map-opt-btn.active { background: var(--surface-2); }
+.map-opt-label, .map-opt-cur { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.map-opt-btn:hover .map-opt-label, .map-opt-btn.active .map-opt-label, .map-opt-cur { color: inherit; }
+.map-opt-cur, .map-opt-chev, .map-opt-views { display: none; }
+.map-opt-chev { font-size: 13px; margin-left: -2px; }
+.map-opt-views { margin-bottom: 14px; }
+
+/* Platz reicht nicht (js/maplayers.js → fitHeader): Stufe 1 = nur Symbol, Stufe 2 = alles im Menü */
+.header-controls.mo-l1 .map-opt-label,
+.header-controls.mo-l2 .map-opt-label { display: none; }
+.header-controls.mo-l1 .map-opt-btn { width: 38px; padding: 0; }
+.header-controls.mo-l2 .map-switcher { display: none; }
+.header-controls.mo-l2 .map-opt-btn { color: var(--accent); padding: 0 8px 0 10px; }
+.header-controls.mo-l2 .map-opt-cur,
+.header-controls.mo-l2 .map-opt-chev { display: inline-block; }
+.header-controls.mo-l2 .map-opt-views { display: block; }
 
 .map-opt-panel {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 3000;
@@ -122,6 +137,19 @@ html:not([data-theme="light"]) #map3d .maplibregl-ctrl-group .maplibregl-ctrl-ic
 #map3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 14px 14px 0; }
 #map3d .maplibregl-ctrl-bottom-right { transition: transform var(--t-med) var(--ease); }
 .app:has(.detail-panel.open) #map3d .maplibregl-ctrl-bottom-right { transform: translateX(-404px); }
+/* Kamera-Knöpfe (Norden, Drehen, Neigen, Rundflug) */
+#map3d .lp3d-cam button { display: flex; align-items: center; justify-content: center; color: var(--map3d-ctrl-fg); }
+#map3d .lp3d-cam .ic { font-size: 18px; }
+#map3d .lp3d-cam .lp3d-compass { display: inline-flex; transition: transform 80ms linear; }
+#map3d .lp3d-cam .cam-n { fill: var(--accent2); stroke: var(--accent2); }
+#map3d .lp3d-cam button.is-on { background: var(--accent-soft); color: var(--accent); }
+#map3d .lp3d-cam button.is-on .ic { animation: lp3dSpin 3s linear infinite; }
+@keyframes lp3dSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #map3d .lp3d-cam button.is-on .ic { animation: none; } }
+
+/* "In 3D ansehen" im Detail-Panel (Knopf kommt aus maplayers.js) */
+.btn-view-3d { margin-top: 10px; }
+
 #map3d .maplibregl-ctrl-attrib {
   background: var(--map3d-ctrl-bg); color: var(--muted); font-size: 10px;
 }
@@ -135,6 +163,7 @@ html:not([data-theme="light"]) #map3d .maplibregl-ctrl-group .maplibregl-ctrl-ic
   .map-opt-panel { width: min(264px, calc(100vw - 24px)); }
 }
 @media (max-width: 480px) {
-  .map-opt-btn { width: 36px; height: 38px; font-size: 16px; }
+  .map-opt-btn { min-width: 36px; height: 38px; font-size: 16px; }
+  .header-controls.mo-l1 .map-opt-btn { width: 36px; }
   .map-switch-btn { padding: 0 8px; }
 }

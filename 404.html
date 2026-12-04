@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Lost Places</title>
+<!-- GitHub Pages kennt keine Umleitungen: Aufrufe wie /lostplaces/karte oder /lostplaces/lobby landen hier
+     und werden an die Startseite weitergereicht (…/?route=karte). index.html liest das und stellt die
+     schöne Adresse wieder her. Suchteil (z. B. ?join=CODE) und #Anker bleiben erhalten. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0b0c; color: #a9a39a; font: 15px/1.5 system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; box-sizing: border-box; }
+  a { color: #c8a96e; }
+</style>
+</head>
+<body>
+<p id="msg">Lade Lost Places …</p>
+<script>
+(function () {
+  var segs = location.pathname.split('/').filter(Boolean);
+  var last = (segs[segs.length - 1] || '').toLowerCase();
+  var isRoute = last === 'karte' || last === 'lobby';
+  var base;
+  if (isRoute) {
+    base = segs.slice(0, -1).join('/');
+  } else if (/\.github\.io$/i.test(location.hostname)) {
+    base = segs.length ? segs[0] : '';                 // Projektseite: lostplaces
+  } else {
+    base = (segs[0] || '').toLowerCase() === 'lostplaces' ? 'lostplaces' : '';
+  }
+  base = base ? '/' + base + '/' : '/';
+  var query = '';
+  if (isRoute) query = '?route=' + last;
+  var extra = location.search.replace(/^\?/, '');
+  if (extra) query += (query ? '&' : '?') + extra;
+  // Schutz vor Endlosschleife: nie auf die Adresse umleiten, auf der wir schon sind
+  if (location.pathname === base) {
+    document.getElementById('msg').innerHTML = 'Diese Seite wurde nicht gefunden.';
+    return;
+  }
+  location.replace(base + query + location.hash);
+})();
+</script>
+<noscript><p>Bitte JavaScript aktivieren. <a href="./">Zur Startseite</a></p></noscript>
+</body>
+</html>

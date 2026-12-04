@@ -4,10 +4,21 @@
 // ── MAP ──
 const CATEGORY_ICONS = {
   'Fabrik':'🏭','Krankenhaus':'🏥','Schloss':'🏰','Hotel':'🏨',
+  'Gasthaus':'🍺','Haus':'🏠',
   'Kirche':'⛪','Schule':'🏫','Militär':'🪖','Bahnhof':'🚉',
   'Freizeitpark':'🎢','Sonstiges':'🏗️'
 };
 const DEFAULT_CATEGORY_ICON = '🏗️';
+
+// ── STATUS ──
+// status: 'visited' | 'wishlist' (wie bisher). revisit: true = besucht UND will nochmal hin
+// (gehört dann in beide Listen, zählt aber nur einmal).
+function isPlaceVisited(p)  { return !!p && p.status !== 'wishlist'; }
+function isPlaceRevisit(p)  { return isPlaceVisited(p) && p.revisit === true; }
+function isPlaceWishlist(p) { return !!p && (p.status === 'wishlist' || isPlaceRevisit(p)); }
+window.isPlaceVisited = isPlaceVisited;
+window.isPlaceWishlist = isPlaceWishlist;
+window.isPlaceRevisit = isPlaceRevisit;
 
 // ── UI-ICONS (nur Darstellung, Linien-Icons im Stil der Oberfläche) ──
 const ICON_PATHS = {
@@ -30,7 +41,9 @@ const ICON_PATHS = {
   x:        '<path d="M18 6 6 18M6 6l12 12"/>',
   filter:   '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/>',
   user:     '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  users:    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/>'
+  users:    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/>',
+  tag:      '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  repeat:   '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'
 };
 function ico(name, extraCls = '') {
   return `<svg class="ic ${extraCls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -52,12 +65,15 @@ let places        = [];
 let editingId     = null;
 let pendingPhotos = [];
 let activeId      = null;
-let formStatus    = 'visited';
+let formStatus    = 'wishlist'; // abgeleitet: 'visited' sobald "Besucht" angekreuzt (js/clans.js liest das)
+let formVisited   = false;      // Knopf "Besucht"
+let formWish      = true;       // Knopf "Möchte ich besuchen"
 let pickingMode   = false;
 let formFav       = false;
 let formDifficulty = 1;
 let formCompany   = null;   // 'alone' | 'friends' | null (nicht angegeben)
-let formCompanions = [];    // Benutzernamen der Begleiter
+let formCompanions = [];    // Benutzernamen echter Accounts
+let formCompanionNames = []; // freie Namen (Leute ohne Account)
 
 // Kartenebenen (Karte / Satellit / 3D, Sprache, Namen) kommen aus js/maplayers.js.
 // maxZoom muss hier stehen, weil die Ebenen erst danach hinzukommen (MarkerCluster braucht es).
@@ -94,15 +110,19 @@ map.on('click', (e) => {
 const markerMap = {};
 function makeIcon(place, highlight = false) {
   const emoji = CATEGORY_ICONS[place.category] || DEFAULT_CATEGORY_ICON;
-  // Stecknadel: grün = besucht, blau = Merkliste, rot = gerade ausgewählt, Stern = Favorit
+  // Stecknadel: grün = besucht, blau = Merkliste, grün/blau geteilt = besucht + nochmal hin,
+  // rot = gerade ausgewählt, Stern = Favorit
+  const revisit = isPlaceRevisit(place);
   const cls = 'map-pin'
     + (place.status === 'wishlist' ? ' is-wishlist' : ' is-visited')
+    + (revisit ? ' is-revisit' : '')
     + (highlight ? ' is-active' : '')
     + (place.fav ? ' is-fav' : '');
   const fav = place.fav ? `<span class="map-pin-fav">${ico('star', 'ic-fill')}</span>` : '';
+  const again = revisit ? `<span class="map-pin-revisit" title="Nochmal hin">${ico('repeat')}</span>` : '';
   return L.divIcon({
     className: 'map-pin-wrap',
-    html: `<div class="${cls}"><div class="map-pin-head"><span class="map-pin-emoji">${emoji}</span></div>${fav}</div>`,
+    html: `<div class="${cls}"><div class="map-pin-head"><span class="map-pin-emoji">${emoji}</span></div>${fav}${again}</div>`,
     iconSize: [40, 46], iconAnchor: [20, 41], tooltipAnchor: [0, -38]
   });
 }
@@ -128,6 +148,37 @@ function applyVisibility(place) {
 }
 function applyAllVisibility() { places.forEach(p => applyVisibility(p)); }
 
+// ── FÜR ANDERE DATEIEN (z. B. Clan-Karte in js/clans.js) ──
+// Eigene Marker auf der Karte aus-/einblenden, ohne Liste oder Filter zu ändern.
+let ownPlacesShown = true;
+function setOwnPlacesVisible(on) {
+  ownPlacesShown = on !== false;
+  if (ownPlacesShown) { if (!map.hasLayer(clusterGroup)) map.addLayer(clusterGroup); }
+  else if (map.hasLayer(clusterGroup)) map.removeLayer(clusterGroup);
+  window.dispatchEvent(new CustomEvent('lp:own-places-visible', { detail: { visible: ownPlacesShown } }));
+}
+window.setOwnPlacesVisible = setOwnPlacesVisible;
+window.areOwnPlacesVisible = () => ownPlacesShown;
+// Nach Abmelden immer wieder einblenden
+window.addEventListener('lp:auth', () => { if (!ownPlacesShown) setOwnPlacesVisible(true); });
+
+// Eigener Ort in der Nähe (Luftlinie in Metern) oder null – der nächste gewinnt.
+function findOwnPlaceNear(lat, lng, meters = 60) {
+  if ((typeof previewMode !== 'undefined' && previewMode) || !window._currentUser) return null;
+  lat = Number(lat); lng = Number(lng);
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  const max = Number(meters) > 0 ? Number(meters) : 60;
+  const here = L.latLng(lat, lng);
+  let best = null, bestDist = Infinity;
+  places.forEach(p => {
+    if (!isFinite(p.lat) || !isFinite(p.lng)) return;
+    const d = here.distanceTo([p.lat, p.lng]);
+    if (d <= max && d < bestDist) { best = p; bestDist = d; }
+  });
+  return best;
+}
+window.findOwnPlaceNear = findOwnPlaceNear;
+
 // ── FILTER ──
 // visMode: 'all' = alles zeigen, 'none' = nichts zeigen, 'custom' = Filter aus dem Dropdown.
 // Innerhalb einer Gruppe reicht ein Treffer (ODER), zwischen den Gruppen muss alles passen (UND).
@@ -135,10 +186,14 @@ function applyAllVisibility() { places.forEach(p => applyVisibility(p)); }
 let visMode = 'all';
 const FILTER_GROUPS = [
   { key: 'status', label: 'Status', options: [
-      { v: 'visited',  label: 'Besucht',   dot: 'visited' },
-      { v: 'wishlist', label: 'Merkliste', dot: 'wishlist' },
-      { v: 'fav',      label: 'Favoriten', icon: 'star' } ],
-    test: (p, v) => v === 'fav' ? !!p.fav : placeStatus(p) === v },
+      { v: 'visited',  label: 'Besucht',     dot: 'visited' },
+      { v: 'wishlist', label: 'Merkliste',   dot: 'wishlist' },
+      { v: 'revisit',  label: 'Nochmal hin', icon: 'repeat' },
+      { v: 'fav',      label: 'Favoriten',   icon: 'star' } ],
+    test: (p, v) => v === 'fav' ? !!p.fav
+                  : v === 'revisit' ? isPlaceRevisit(p)
+                  : v === 'wishlist' ? isPlaceWishlist(p)
+                  : isPlaceVisited(p) },
   { key: 'category', label: 'Kategorie',
     options: Object.keys(CATEGORY_ICONS).map(c => ({ v: c, label: c, emoji: CATEGORY_ICONS[c] })),
     test: (p, v) => (CATEGORY_ICONS[p.category] ? p.category : 'Sonstiges') === v },
@@ -163,6 +218,7 @@ const FILTER_GROUPS = [
 const filterSel = {};
 FILTER_GROUPS.forEach(g => { filterSel[g.key] = new Set(); });
 
+// Hauptstatus (für Farbe usw.); "beides" steckt in p.revisit (isPlaceRevisit)
 function placeStatus(p) { return p.status === 'wishlist' ? 'wishlist' : 'visited'; }
 function activeFilterCount() { return FILTER_GROUPS.reduce((n, g) => n + filterSel[g.key].size, 0); }
 
@@ -201,7 +257,7 @@ function toggleFilterOption(groupKey, value) {
   onFilterChanged();
 }
 function resetFilters() { setVisMode('all'); }
-// Alter Name, falls noch irgendwo benutzt: 'visited' | 'wishlist' | 'fav' | 'all' | 'none'
+// Alter Name, falls noch irgendwo benutzt: 'visited' | 'wishlist' | 'revisit' | 'fav' | 'all' | 'none'
 function setVisFilter(f) {
   if (f === 'all' || f === 'none') { setVisMode(f); return; }
   FILTER_GROUPS.forEach(g => filterSel[g.key].clear());
@@ -302,8 +358,9 @@ function renderSidebar() {
   const filtered = places.filter(p => isPlaceVisible(p) && (!query
     || String(p.name || '').toLowerCase().includes(query)
     || String(p.category || '').toLowerCase().includes(query)));
-  const visited  = filtered.filter(p => placeStatus(p) === 'visited');
-  const wishlist = filtered.filter(p => placeStatus(p) === 'wishlist');
+  // Orte mit "Nochmal hin" stehen in beiden Listen, die Anzahl oben zählt sie aber nur einmal
+  const visited  = filtered.filter(isPlaceVisited);
+  const wishlist = filtered.filter(isPlaceWishlist);
   // Darstellung: Anzahl neben der Überschrift ("3 von 9", wenn gefiltert), Name im Konto-Bereich der Seitenleiste (Handy)
   const countEl = document.getElementById('placeCount');
   if (countEl) countEl.textContent = !places.length ? ''
@@ -334,14 +391,19 @@ function renderSidebar() {
     return;
   }
   let html = '';
-  if (visited.length)  { html += `<div class="list-section-title"><span class="list-section-dot dot-visited"></span>Besucht<span class="list-section-count">${visited.length}</span></div>` + visited.map(placeItemHtml).join(''); }
-  if (wishlist.length) { html += `<div class="list-section-title"><span class="list-section-dot dot-wishlist"></span>Möchte ich besuchen<span class="list-section-count">${wishlist.length}</span></div>` + wishlist.map(placeItemHtml).join(''); }
+  if (visited.length)  { html += `<div class="list-section-title"><span class="list-section-dot dot-visited"></span>Besucht<span class="list-section-count">${visited.length}</span></div>` + visited.map(p => placeItemHtml(p, 'visited')).join(''); }
+  if (wishlist.length) { html += `<div class="list-section-title"><span class="list-section-dot dot-wishlist"></span>Möchte ich besuchen<span class="list-section-count">${wishlist.length}</span></div>` + wishlist.map(p => placeItemHtml(p, 'wishlist')).join(''); }
   list.innerHTML = html;
 }
 
-function placeItemHtml(p) {
+// section: in welcher Liste der Eintrag gerade steht ('visited' | 'wishlist')
+function placeItemHtml(p, section) {
   const isActive = activeId === p.id;
   const activeCls = isActive ? ` active active-${p.status}` : '';
+  const revisit = isPlaceRevisit(p);
+  const otherList = section === 'wishlist' ? 'Besucht' : 'Möchte ich besuchen';
+  const again = revisit
+    ? `<span class="place-item-revisit" title="Nochmal hin – steht auch unter „${otherList}“">${ico('repeat')}Nochmal hin</span>` : '';
   const icon = CATEGORY_ICONS[p.category] || DEFAULT_CATEGORY_ICON;
   const thumb = p.photos && p.photos.length
     ? `<img src="${escHtml(p.photos[0])}" alt="" loading="lazy" />`
@@ -349,13 +411,13 @@ function placeItemHtml(p) {
   const cond = p.condition ? ` · ${escHtml(CONDITION_LABELS[p.condition] || p.condition)}` : '';
   const warn = p.danger ? `<span class="place-item-warn" title="${escHtml(p.danger)}">${ico('alert')}Gefahr</span>` : '';
   const fav = p.fav ? `<span class="place-item-fav" title="Favorit">${ico('star', 'ic-fill')}</span>` : '';
-  return `<div class="place-item status-${p.status === 'wishlist' ? 'wishlist' : 'visited'}${activeCls}" onclick="openDetail('${p.id}')"
+  return `<div class="place-item status-${p.status === 'wishlist' ? 'wishlist' : 'visited'}${revisit ? ' status-revisit' : ''}${activeCls}" onclick="openDetail('${p.id}')"
       role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDetail('${p.id}')}">
     <div class="place-thumb">${thumb}</div>
     <div class="place-item-body">
       <div class="place-item-name">${escHtml(p.name)}</div>
       <div class="place-item-meta">${escHtml(p.category)}${cond}</div>
-      <div class="place-item-foot">${diffMeter(p.difficulty)}${warn}</div>
+      <div class="place-item-foot">${diffMeter(p.difficulty)}${again}${warn}</div>
     </div>
     ${fav}
   </div>`;
@@ -403,9 +465,10 @@ function openDetail(id) {
        <div class="photo-grid">${photos.slice(1).map((src,i) => `<img src="${escHtml(src)}" alt="Foto ${i+2}" loading="lazy" onclick="openLightbox('${id}',${i+1})" />`).join('')}</div>`
     : '';
 
-  const statusChip = statusKey === 'visited'
-    ? `<span class="chip chip-green">${ico('check')}Besucht</span>`
-    : `<span class="chip chip-blue">${ico('bookmark')}Merkliste</span>`;
+  const revisit = isPlaceRevisit(place);
+  const statusChip = (statusKey === 'visited' ? `<span class="chip chip-green">${ico('check')}Besucht</span>` : '')
+    + (statusKey === 'wishlist' ? `<span class="chip chip-blue">${ico('bookmark')}Merkliste</span>` : '')
+    + (revisit ? `<span class="chip chip-blue" title="Steht auch auf der Merkliste">${ico('repeat')}Nochmal hin</span>` : '');
   const favChip = place.fav ? `<span class="chip chip-gold">${ico('star', 'ic-fill')}Favorit</span>` : '';
   const dangerHtml = place.danger
     ? `<div class="detail-danger" role="note">${ico('alert')}
@@ -416,12 +479,16 @@ function openDetail(id) {
   const dateText = place.date ? formatDateDe(place.date) : '';
   // Begleitung: "Mit markus, lisa besucht" / "Alleine besucht" (bei Merkliste: "geplant")
   const verb = statusKey === 'wishlist' ? 'geplant' : 'besucht';
+  // Accounts fett mit Personen-Symbol, freie Namen (ohne Account) normal
   const companions = Array.isArray(place.companions) ? place.companions.filter(Boolean) : [];
+  const companionNames = Array.isArray(place.companionNames) ? place.companionNames.filter(Boolean) : [];
   let companyHtml = '';
   if (place.visitedWith === 'alone') {
     companyHtml = `<div class="detail-company">${ico('user')}<span>Alleine ${verb}</span></div>`;
   } else if (place.visitedWith === 'friends') {
-    const names = companions.length ? `Mit ${companions.map(n => `<b>${escHtml(n)}</b>`).join(', ')}` : 'Mit Freunden';
+    const people = companions.map(n => `<b class="detail-person is-account" title="Account">${ico('user')}${escHtml(n)}</b>`)
+      .concat(companionNames.map(n => `<span class="detail-person is-name" title="Name ohne Account">${escHtml(n)}</span>`));
+    const names = people.length ? `Mit ${people.join(', ')}` : 'Mit Freunden';
     companyHtml = `<div class="detail-company">${ico('users')}<span>${names} ${verb}</span></div>`;
   }
 
@@ -435,7 +502,7 @@ function openDetail(id) {
       <div class="detail-stats">
         <div class="stat"><div class="stat-label">${ico('bars')}Schwierigkeit</div><div class="stat-value">${diffMeter(diff)}<span>${diff} / 5</span></div></div>
         <div class="stat"><div class="stat-label">${ico('building')}Zustand</div><div class="stat-value${condText ? '' : ' is-empty'}" title="${condText}">${condText || '–'}</div></div>
-        <div class="stat"><div class="stat-label">${ico('calendar')}Besucht am</div><div class="stat-value${dateText ? '' : ' is-empty'}">${dateText || '–'}</div></div>
+        <div class="stat"><div class="stat-label">${ico('calendar')}Besucht am</div><div class="stat-value${dateText ? '' : ' is-empty'}">${dateText || (statusKey === 'wishlist' ? 'Noch nicht' : '–')}</div></div>
       </div>
       ${companyHtml}
       ${moreHtml}
@@ -479,7 +546,7 @@ function openAddModal() {
   document.getElementById('photoPreviewRow').innerHTML = '';
   document.getElementById('btnFav').textContent = 'Als Favorit markieren';
   document.getElementById('btnFav').classList.remove('active');
-  setDifficulty(1); setStatus('visited'); setCompany(null, []); updateCoordHint();
+  setDifficulty(1); setStatusFlags(false, true); setCompany(null, [], []); updateCoordHint();
   renderClanSlot(null);
   document.getElementById('modalBackdrop').classList.add('open');
 }
@@ -499,8 +566,11 @@ function openEditModal(id) {
   document.getElementById('fieldCondition').value = place.condition||'Unbekannt';
   document.getElementById('btnFav').textContent = formFav ? 'Favorit' : 'Als Favorit markieren';
   document.getElementById('btnFav').classList.toggle('active', formFav);
-  setDifficulty(formDifficulty); renderPhotoPreview(); setStatus(place.status||'visited');
-  setCompany(place.visitedWith || null, Array.isArray(place.companions) ? place.companions : []);
+  setDifficulty(formDifficulty); renderPhotoPreview();
+  setStatusFlags(isPlaceVisited(place), isPlaceWishlist(place));
+  setCompany(place.visitedWith || null,
+    Array.isArray(place.companions) ? place.companions : [],
+    Array.isArray(place.companionNames) ? place.companionNames : []);
   updateCoordHint();
   renderClanSlot(place);
   document.getElementById('modalBackdrop').classList.add('open');
@@ -516,7 +586,45 @@ function renderClanSlot(placeOrNull) {
 }
 
 function closeModal() { if (pickingMode) stopPickingLocation(); closeCompanionSuggest(); document.getElementById('modalBackdrop').classList.remove('open'); pendingPhotos = []; editingId = null; }
-function setStatus(s) { formStatus = s; document.getElementById('btnVisited').className = 'status-btn'+(s==='visited'?' active-visited':''); document.getElementById('btnWishlist').className = 'status-btn'+(s==='wishlist'?' active-wishlist':''); }
+// ── STATUS IM FORMULAR ──
+// Zwei Ankreuz-Knöpfe, beide gleichzeitig möglich, mindestens einer muss an sein.
+function setStatusFlags(visited, wish) {
+  formVisited = !!visited;
+  formWish = !!wish || !formVisited; // nie beides aus
+  formStatus = formVisited ? 'visited' : 'wishlist';
+  const set = (id, on, cls) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.classList.toggle(cls, on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  set('btnVisited', formVisited, 'active-visited');
+  set('btnWishlist', formWish, 'active-wishlist');
+  // Persönliche Felder nur, wenn "Besucht" dabei ist (Eingaben bleiben beim Umschalten erhalten)
+  document.querySelectorAll('.personal-only').forEach(el => { el.hidden = !formVisited; });
+  const note = document.getElementById('personalHiddenNote');
+  if (note) note.hidden = formVisited;
+  if (!formVisited) closeCompanionSuggest();
+  const hint = document.getElementById('statusHint');
+  if (hint) {
+    hint.classList.remove('is-warn');
+    hint.innerHTML = formVisited && formWish
+      ? `${ico('repeat')}<span>Nochmal hin: steht unter „Besucht“ und auf der Merkliste – zählt aber als ein Ort.</span>`
+      : '';
+  }
+}
+function toggleStatusFlag(which) {
+  const visited = which === 'visited' ? !formVisited : formVisited;
+  const wish    = which === 'wishlist' ? !formWish : formWish;
+  if (!visited && !wish) {
+    const hint = document.getElementById('statusHint');
+    if (hint) { hint.classList.add('is-warn'); hint.innerHTML = `${ico('alert')}<span>Mindestens eins muss gewählt sein.</span>`; }
+    return;
+  }
+  setStatusFlags(visited, wish);
+}
+// Alter Name (falls noch irgendwo benutzt): setzt genau einen Status
+function setStatus(s) { setStatusFlags(s !== 'wishlist', s === 'wishlist'); }
 
 // ── KOORDINATEN-FELD ──
 // Liest Text wie "48.2093, 16.3725" (und mehr, über parseCoordinates aus js/search.js).
@@ -581,8 +689,13 @@ function stopPickingLocation() {
 
 // ── BEGLEITUNG ──
 // company: 'alone' | 'friends' | null; nochmal Klick auf die aktive Auswahl hebt sie auf
-function setCompany(company, companions) {
-  if (companions !== undefined) formCompanions = [...companions];
+// companions = Accounts, names = freie Namen (beide nur beim Öffnen des Formulars übergeben)
+function setCompany(company, companions, names) {
+  if (companions !== undefined) {
+    formCompanions = [...companions].map(normalizeUsername).filter(Boolean);
+    formCompanionNames = [...(names || [])].map(cleanPersonName).filter(Boolean);
+    accountLookupCache.clear();
+  }
   else if (company === formCompany) company = null;
   formCompany = company === 'alone' || company === 'friends' ? company : null;
   const set = (id, on) => { const b = document.getElementById(id); b.classList.toggle('active-company', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); };
@@ -598,26 +711,82 @@ function normalizeUsername(s) {
   return String(s || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s+/g, '_')
     .replace(/[^\p{L}\p{N}_.\-]/gu, '').slice(0, 30);
 }
+// Freier Name (Person ohne Account): Groß/klein bleibt, Leerzeichen zusammengefasst, max. 40 Zeichen
+function cleanPersonName(s) {
+  return String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+// Account-Chip (echter Benutzername)
 function addCompanion(name) {
   const n = normalizeUsername(name);
   if (!n) return;
   if (!formCompanions.includes(n)) formCompanions.push(n);
+  // gleicher Text war vorher als freier Name drin → durch den Account ersetzen
+  formCompanionNames = formCompanionNames.filter(x => normalizeUsername(x) !== n);
   renderCompanionChips();
 }
-function removeCompanion(i) { formCompanions.splice(i, 1); renderCompanionChips(); document.getElementById('companionInput').focus(); }
+// Name-Chip (ohne Account)
+function addCompanionName(name) {
+  const n = cleanPersonName(name);
+  if (!n) return;
+  const low = n.toLowerCase();
+  if (!formCompanionNames.some(x => x.toLowerCase() === low) && !formCompanions.includes(normalizeUsername(n))) formCompanionNames.push(n);
+  renderCompanionChips();
+}
+// Suche nach echten Accounts (js/clans.js). Ergebnisse werden pro Formular-Öffnung gemerkt.
+const accountLookupCache = new Map();
+function lookupAccounts(text) {
+  const key = String(text || '').trim().toLowerCase();
+  if (!key || typeof window.LPClans?.suggestUsernames !== 'function') return Promise.resolve([]);
+  if (!accountLookupCache.has(key)) {
+    accountLookupCache.set(key, Promise.resolve()
+      .then(() => window.LPClans.suggestUsernames(String(text).trim()))
+      .then(r => Array.isArray(r) ? [...new Set(r.map(normalizeUsername))].filter(Boolean) : [])
+      .catch(() => []));
+  }
+  return accountLookupCache.get(key);
+}
+// Enter/Komma ohne gewählten Vorschlag: genau ein existierender Account → Account-Chip, sonst Name-Chip
+async function commitCompanionText(text) {
+  const t = cleanPersonName(text);
+  if (!t) return;
+  const n = normalizeUsername(t);
+  const accounts = n ? await lookupAccounts(t) : [];
+  if (n && accounts.includes(n)) addCompanion(n); else addCompanionName(t);
+}
+function removeCompanion(kind, i) {
+  if (kind === 'name') formCompanionNames.splice(i, 1); else formCompanions.splice(i, 1);
+  renderCompanionChips();
+  document.getElementById('companionInput').focus();
+}
 function renderCompanionChips() {
-  document.getElementById('companionChips').innerHTML = formCompanions.map((n, i) =>
-    `<span class="person-chip">${escHtml(n)}<button type="button" onclick="event.stopPropagation(); removeCompanion(${i})" aria-label="${escHtml(n)} entfernen" title="Entfernen">${ico('x')}</button></span>`).join('');
+  const chip = (kind, n, i) => {
+    const isAcc = kind === 'account';
+    return `<span class="person-chip ${isAcc ? 'is-account' : 'is-name'}" title="${isAcc ? 'Account' : 'Name ohne Account'}">${ico(isAcc ? 'user' : 'tag')}${escHtml(n)}<button type="button" onclick="event.stopPropagation(); removeCompanion('${kind}', ${i})" aria-label="${escHtml(n)} entfernen" title="Entfernen">${ico('x')}</button></span>`;
+  };
+  document.getElementById('companionChips').innerHTML =
+    formCompanions.map((n, i) => chip('account', n, i)).join('') +
+    formCompanionNames.map((n, i) => chip('name', n, i)).join('');
+}
+// Klick (oder Enter) auf einen Vorschlag
+function pickCompanionOption(btn) {
+  if (!btn) return;
+  if (btn.dataset.kind === 'name') addCompanionName(btn.dataset.name); else addCompanion(btn.dataset.name);
+  const input = document.getElementById('companionInput');
+  input.value = ''; closeCompanionSuggest(); input.focus();
 }
 function onCompanionKey(e) {
   const input = e.target;
   if (e.key === 'Enter' || e.key === ',') {
     e.preventDefault();
     const active = document.querySelector('#companionSuggest .companion-option.is-active');
-    addCompanion(active ? active.dataset.name : input.value);
+    if (active) { pickCompanionOption(active); return; }
+    const text = input.value;
     input.value = ''; closeCompanionSuggest();
-  } else if (e.key === 'Backspace' && !input.value && formCompanions.length) {
-    formCompanions.pop(); renderCompanionChips();
+    commitCompanionText(text);
+  } else if (e.key === 'Backspace' && !input.value && (formCompanions.length || formCompanionNames.length)) {
+    // letzter Chip (Namen stehen hinter den Accounts)
+    if (formCompanionNames.length) formCompanionNames.pop(); else formCompanions.pop();
+    renderCompanionChips();
   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const opts = [...document.querySelectorAll('#companionSuggest .companion-option')];
     if (!opts.length) return;
@@ -636,23 +805,29 @@ function onCompanionInput() {
   if (input.value.includes(',')) {
     const parts = input.value.split(',');
     input.value = parts.pop();
-    parts.forEach(addCompanion);
+    parts.forEach(commitCompanionText);
   }
   clearTimeout(companionSuggestTimer);
-  const text = input.value.trim();
-  if (!text || typeof window.LPClans?.suggestUsernames !== 'function') { closeCompanionSuggest(); return; }
+  const text = cleanPersonName(input.value);
   const seq = ++companionSuggestSeq;
+  if (!text) { closeCompanionSuggest(); return; }
+  // Sofort: Option "als Name hinzufügen"; Account-Vorschläge kommen kurz danach dazu
+  renderCompanionSuggest(text, []);
   companionSuggestTimer = setTimeout(async () => {
-    let names = [];
-    try { names = await window.LPClans.suggestUsernames(text) || []; } catch (e) { names = []; }
+    const names = await lookupAccounts(text);
     if (seq !== companionSuggestSeq) return; // veraltete Antwort
-    names = [...new Set(names.map(normalizeUsername))].filter(n => n && !formCompanions.includes(n)).slice(0, 8);
-    const box = document.getElementById('companionSuggest');
-    if (!names.length) { closeCompanionSuggest(); return; }
-    box.innerHTML = names.map(n => `<button type="button" class="companion-option" role="option" data-name="${escHtml(n)}"
-        onmousedown="event.preventDefault()" onclick="addCompanion(this.dataset.name); document.getElementById('companionInput').value=''; closeCompanionSuggest(); document.getElementById('companionInput').focus();">${ico('user')}<span>${escHtml(n)}</span></button>`).join('');
-    box.classList.add('open');
+    renderCompanionSuggest(text, names.filter(n => !formCompanions.includes(n)).slice(0, 8));
   }, 200);
+}
+function renderCompanionSuggest(text, accounts) {
+  const box = document.getElementById('companionSuggest');
+  if (!box) return;
+  const acc = accounts.map(n => `<button type="button" class="companion-option is-account" role="option" data-kind="account" data-name="${escHtml(n)}"
+      onmousedown="event.preventDefault()" onclick="pickCompanionOption(this)">${ico('user')}<span class="companion-option-text">${escHtml(n)}</span><span class="companion-option-tag">Account</span></button>`).join('');
+  const nameOpt = `<button type="button" class="companion-option is-name" role="option" data-kind="name" data-name="${escHtml(text)}"
+      onmousedown="event.preventDefault()" onclick="pickCompanionOption(this)">${ico('tag')}<span class="companion-option-text">„${escHtml(text)}“ als Name hinzufügen</span><span class="companion-option-tag">ohne Account</span></button>`;
+  box.innerHTML = acc + nameOpt;
+  box.classList.add('open');
 }
 function closeCompanionSuggest() {
   const box = document.getElementById('companionSuggest');
@@ -677,14 +852,6 @@ async function savePlace() {
     return;
   }
   const { lat, lng } = coords;
-  // Begleitung: Rest im Eingabefeld (ohne Enter) auch übernehmen
-  if (formCompany === 'friends') {
-    const rest = document.getElementById('companionInput').value;
-    if (rest.trim()) { addCompanion(rest); document.getElementById('companionInput').value = ''; }
-  }
-  const visitedWith = formCompany;
-  const companions  = formCompany === 'friends' ? [...formCompanions] : [];
-  const placeData = { name, category: cat, status: formStatus, lat, lng, note, photos: [...pendingPhotos], fav: formFav, difficulty: formDifficulty, danger, date, condition, visitedWith, companions };
   // Doppelklick-Schutz: während gespeichert wird, ist der Button gesperrt
   if (savingPlace) return;
   savingPlace = true;
@@ -692,10 +859,33 @@ async function savePlace() {
   if (saveBtn) saveBtn.disabled = true;
   let savedPlace, ok;
   try {
+    // Begleitung: Rest im Eingabefeld (ohne Enter) auch übernehmen
+    if (formVisited && formCompany === 'friends') {
+      const input = document.getElementById('companionInput');
+      const rest = input.value;
+      input.value = ''; closeCompanionSuggest();
+      if (rest.trim()) await commitCompanionText(rest);
+    }
+    // Status: 'visited' | 'wishlist'; revisit nur zusammen mit 'visited'
+    const status = formVisited ? 'visited' : 'wishlist';
+    const placeData = { name, category: cat, status, lat, lng, note, photos: [...pendingPhotos], fav: formFav, difficulty: formDifficulty, danger, condition };
+    if (formVisited) {
+      placeData.date = date;
+      placeData.visitedWith = formCompany;
+      placeData.companions = formCompany === 'friends' ? [...formCompanions] : [];
+      placeData.companionNames = formCompany === 'friends' ? [...formCompanionNames] : [];
+      if (formWish) placeData.revisit = true;
+    }
+    // Nur "Möchte ich besuchen": persönliche Felder gar nicht speichern (auch alte Werte weg)
+    const strip = obj => {
+      if (!formVisited) ['date', 'visitedWith', 'companions', 'companionNames'].forEach(k => delete obj[k]);
+      if (!(formVisited && formWish)) delete obj.revisit;
+      return obj;
+    };
     if (editingId) {
       const idx = places.findIndex(p => p.id === editingId);
       const before = places[idx];
-      savedPlace = { ...before, ...placeData };
+      savedPlace = strip({ ...before, ...placeData });
       ok = await savePlaceToFirebase(savedPlace);
       if (ok !== false) {
         places[idx] = savedPlace;
@@ -703,7 +893,7 @@ async function savePlace() {
         addMarker(savedPlace);
       }
     } else {
-      savedPlace = { id: 'p_' + Date.now(), ...placeData };
+      savedPlace = strip({ id: 'p_' + Date.now(), ...placeData });
       ok = await savePlaceToFirebase(savedPlace);
       if (ok !== false) {
         places.push(savedPlace);

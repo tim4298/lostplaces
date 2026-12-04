@@ -316,6 +316,7 @@
           ${li('🛰️', '<b>Karte</b> = Straßenkarte, <b>Satellit</b> = Luftbild, <b>3D</b> = Satellitenbild mit Gelände. In 3D kannst du die Karte neigen und drehen.')}
           ${li('🗂️', '<b>Ebenen-Symbol</b> → Optionen: <b>Kartensprache</b> Deutsch, Englisch oder Original (Landessprache) und <b>Namen anzeigen</b> – blendet Orts- und Ländernamen ein oder aus, auch auf dem Satellitenbild.')}
           ${li('🔍', `Zoomen mit dem Mausrad, mit zwei Fingern oder mit ${ui('+')} ${ui('−')}.`)}
+          ${li('📡', `${ui('Mein Standort')} bei den Zoom-Knöpfen zeigt dich als blauen Punkt auf der Karte. Nochmal klicken schaltet ihn aus.`)}
           ${li('🔢', 'Liegen Orte nah beieinander, werden sie zu einem <b>goldenen Kreis mit Zahl</b> zusammengefasst. Ein Klick darauf zoomt hinein.')}
           ${li('🏭', 'Jede Stecknadel zeigt das Symbol der Kategorie: <span class="lpt-dot g"></span> grün = besucht, <span class="lpt-dot b"></span> blau = Merkliste. Ein kleiner goldener <b>Stern</b> = Favorit.')}
         </ul>`,
@@ -338,10 +339,10 @@
       html: () => `
         <p>Klick oben rechts auf ${ui('+ Ort hinzufügen')}. Pflicht sind nur der <b>Name</b> und der <b>Standort</b>.</p>
         <ul class="lpt-list">
-          ${li('🏷️', 'Zuerst Name und Kategorie, z.&nbsp;B. Fabrik, Krankenhaus oder 🏗️ Sonstiges.')}
+          ${li('🏷️', 'Zuerst Name und Kategorie, z.&nbsp;B. Fabrik, Krankenhaus, Gasthaus, Haus oder Sonstiges.')}
           ${li('📍', `Gleich danach der <b>Standort</b>: ein einziges Feld für die Koordinaten – einfach aus Google Maps kopieren und einfügen. Oder ${ui('Auf Karte auswählen')}: Das Formular verschwindet kurz, du klickst auf die Stelle, fertig.`)}
-          ${li('📊', `Status (${ui('Bereits besucht')} oder ${ui('Möchte ich besuchen')}), Schwierigkeit 1–5, Zustand, Gefahren und Datum.`)}
-          ${li('👥', '<b>Begleitung:</b> alleine oder mit Freunden – deren Benutzernamen kannst du eintragen.')}
+          ${li('📊', `Status: ${ui('Möchte ich besuchen')} ist vorausgewählt. Du kannst auch ${ui('Besucht')} ankreuzen – oder <b>beides</b>, wenn du nochmal hin willst. Dazu Schwierigkeit 1–5, Zustand und Gefahren.`)}
+          ${li('👥', 'Bei besuchten Orten: Datum und <b>Begleitung</b> – Freunde mit Account oder einfach nur ein Name.')}
           ${li('🛡️', 'Bist du in einem Clan, kannst du den Ort dort <b>optional teilen</b>.')}
           ${li('⭐', `Favorit, Notizen und Fotos dazu – dann ${ui('Speichern')}.`)}
         </ul>`,
@@ -392,10 +393,10 @@
         <p>Mit Freunden unterwegs? Gründet einen <b>Clan</b>. Den Knopf ${ui('Clans')} siehst du oben, sobald du angemeldet bist.</p>
         <ul class="lpt-list">
           ${li('➕', 'Clan gründen und Freunde per <b>Benutzername</b> oder <b>Einladungslink</b> einladen.')}
-          ${li('👑', 'Es gibt drei Rollen: <b>Anführer</b>, <b>Vize-Anführer</b> und <b>Mitglied</b>.')}
+          ${li('👑', 'Es gibt vier Rollen: <b>Anführer</b>, <b>Vize-Anführer</b>, <b>Veteran</b> und <b>Mitglied</b>.')}
           ${li('📋', 'Zwei gemeinsame Listen: <b>„Gemeinsam besucht“</b> und <b>„Wollen wir hin“</b>.')}
           ${li('💬', 'Im <b>Clan-Chat</b> (in Echtzeit) teilt ihr Orte und startet Umfragen <b>„Sollen wir dort hin?“</b>. Alle stimmen ab – der Anführer oder Vize entscheidet, ob der Ort auf die gemeinsame Liste kommt.')}
-          ${li('🗺️', 'Clan-Orte kannst du auf deiner Karte einblenden.')}
+          ${li('🗺️', 'Die <b>Clan-Karte</b> zeigt nur die Orte deines Clans – und ob du selbst schon dort warst.')}
         </ul>`,
     },
     {

@@ -87,8 +87,9 @@
 }
 .preview-badge .ic { font-size: 13px; }
 
+/* Steht im Header zwischen Logo und Suchleiste */
 .user-badge {
-  display: inline-flex; align-items: center; gap: 8px;
+  display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0;
   height: 36px; padding: 0 12px 0 4px; border-radius: var(--r-pill);
   background: var(--panel); border: 1px solid var(--border);
   font-size: 13px; font-weight: 600; color: var(--text);
@@ -225,6 +226,15 @@
 .place-item-warn { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: #f08a6c; }
 .place-item-warn .ic { font-size: 13px; }
 .place-item-fav { position: absolute; top: 10px; right: 10px; color: var(--gold); font-size: 14px; display: inline-flex; }
+/* Besucht + nochmal hin: steht in beiden Listen */
+.status-revisit .place-thumb { border-color: var(--blue-line); }
+.status-revisit .place-thumb::after { background: linear-gradient(90deg, var(--green) 50%, var(--blue) 50%); }
+.place-item-revisit {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: var(--r-pill);
+  background: var(--blue-soft); border: 1px solid var(--blue-line);
+  font-size: 11px; font-weight: 600; color: #93c0e2; white-space: nowrap;
+}
+.place-item-revisit .ic { font-size: 12px; }
 
 /* Schwierigkeits-Balken */
 .diff-meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
@@ -320,6 +330,16 @@
 .leaflet-marker-icon:hover .map-pin { transform: translateY(-2px) scale(1.06); }
 .map-pin.is-active { --pin: var(--accent2); transform: scale(1.22); }
 .map-pin.is-active .map-pin-head { box-shadow: 0 0 0 4px rgba(224,92,58,0.3), 0 8px 20px rgba(0,0,0,0.6); }
+/* Besucht + nochmal hin: Nadel halb grün, halb blau + kleines Wiederholen-Zeichen */
+.map-pin.is-revisit .map-pin-head { background: linear-gradient(90deg, var(--green) 50%, var(--blue) 50%); }
+.map-pin.is-revisit.is-active .map-pin-head { background: var(--pin); }
+.map-pin-revisit {
+  position: absolute; top: -4px; left: -1px; width: 18px; height: 18px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--blue); color: #fff; font-size: 11px;
+  border: 2px solid #111113; box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+}
+.map-pin-revisit .ic { stroke-width: 2.6; }
 
 /* Gruppen (Cluster) */
 .cluster-wrap { background: none; border: none; }
@@ -458,6 +478,9 @@ button.detail-hero:hover img { transform: scale(1.03); }
 }
 .detail-company .ic { font-size: 16px; color: var(--accent); }
 .detail-company b { color: var(--text); font-weight: 600; }
+.detail-person.is-account { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.detail-company .detail-person .ic { font-size: 13px; color: var(--muted); }
+.detail-person.is-name { color: var(--text); }
 
 /* ── ROUTENPLANER ── */
 .route-section {
@@ -603,6 +626,29 @@ button.detail-hero:hover img { transform: scale(1.03); }
 .status-btn:hover { border-color: var(--border-strong); color: var(--text); }
 .status-btn.active-visited  { background: var(--green-soft); border-color: var(--green); color: #9ad8ae; box-shadow: 0 0 0 1px var(--green) inset; }
 .status-btn.active-wishlist { background: var(--blue-soft);  border-color: var(--blue);  color: #a2cbea; box-shadow: 0 0 0 1px var(--blue) inset; }
+/* Status: zwei Ankreuz-Knöpfe (beide gleichzeitig möglich) */
+.form-label-note { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.status-box {
+  width: 18px; height: 18px; flex-shrink: 0; border-radius: 5px; border: 1.5px solid var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center; transition: all var(--t-fast);
+}
+.status-box .ic { font-size: 12px; stroke-width: 3; opacity: 0; transition: opacity var(--t-fast); }
+.status-btn.active-visited  .status-box { background: var(--green); border-color: var(--green); color: #0d1a12; }
+.status-btn.active-wishlist .status-box { background: var(--blue);  border-color: var(--blue);  color: #0b1620; }
+.status-btn.active-visited  .status-box .ic, .status-btn.active-wishlist .status-box .ic { opacity: 1; }
+.status-hint { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 12.5px; color: #93c0e2; line-height: 1.4; }
+.status-hint:empty { display: none; }
+.status-hint .ic { flex-shrink: 0; font-size: 14px; margin-top: 1px; }
+.status-hint.is-warn { color: var(--danger); font-weight: 600; }
+/* Persönliche Felder: nur sichtbar, wenn "Besucht" angekreuzt ist */
+.personal-only[hidden], .personal-hidden-note[hidden] { display: none !important; }
+.personal-hidden-note {
+  display: flex; align-items: flex-start; gap: 8px; margin-top: 4px; padding: 10px 12px;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+  font-size: 12.5px; line-height: 1.45; color: var(--muted);
+}
+.personal-hidden-note .ic { flex-shrink: 0; font-size: 15px; margin-top: 1px; }
+.personal-hidden-note b { color: var(--text-2); }
 
 /* Standort: ein Koordinatenfeld + Knopf "Auf Karte auswählen" */
 .coord-input-row { display: flex; gap: 8px; }
@@ -663,7 +709,23 @@ button.detail-hero:hover img { transform: scale(1.03); }
 }
 .companion-option .ic { color: var(--muted); }
 .companion-option:hover, .companion-option.is-active { background: var(--surface-2); color: var(--accent); }
+.companion-option-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.companion-option-tag { flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--muted); }
+.companion-option.is-account .ic { color: var(--accent); }
+.companion-option.is-name { border-top: 1px solid var(--border); border-radius: 0 0 var(--r-sm) var(--r-sm); }
+.companion-option.is-name:first-child { border-top: none; border-radius: var(--r-sm); }
+/* Account-Chip (gold, Personen-Symbol) vs. Name-Chip ohne Account (gestrichelt, Etikett-Symbol) */
+.person-chip .ic { font-size: 13px; flex-shrink: 0; }
+.person-chip.is-account { padding-left: 7px; }
+.person-chip.is-name {
+  padding-left: 7px; background: transparent; border-style: dashed; border-color: var(--border-strong);
+  color: var(--text-2); font-weight: 500;
+}
+.person-chip.is-name button:hover { background: var(--border-strong); color: var(--text); }
 .form-hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.companion-legend { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; white-space: nowrap; color: var(--accent); }
+.companion-legend.is-name { color: var(--text-2); }
+.companion-legend .ic { font-size: 12px; }
 
 /* Clan-Bereich am Formular-Ende (Inhalt aus js/clans.js) */
 #clanShareSlot:empty { display: none; }
@@ -785,6 +847,7 @@ button.detail-hero:hover img { transform: scale(1.03); }
     padding: 8px var(--sp-4) 10px;
   }
   .logo { order: 1; }
+  .user-badge { order: 1; min-width: 0; }
   .header-right { order: 2; }
   .header-controls { order: 3; flex: 1 1 100%; justify-content: stretch; }
   .city-search-wrap { width: auto; flex: 1; }
@@ -806,8 +869,11 @@ button.detail-hero:hover img { transform: scale(1.03); }
   .city-search-wrap { flex: 1; width: auto; min-width: 120px; }
   .map-switch-btn { padding: 0 10px; }
 
-  /* Name + Abmelden wandern in die Seitenleiste */
-  .header-right .user-badge, .header-right .btn-logout { display: none !important; }
+  /* Abmelden wandert in die Seitenleiste; der Benutzer bleibt als Avatar neben dem Logo
+     (der volle Name steht im Tooltip und in der Seitenleiste) */
+  .header-right .btn-logout { display: none !important; }
+  .user-badge { padding: 0 3px; gap: 0; }
+  .user-badge #headerUsername { display: none; }
 
   .preview-banner { justify-content: flex-start; padding: 8px 12px; font-size: 12.5px; }
 
@@ -864,7 +930,7 @@ button.detail-hero:hover img { transform: scale(1.03); }
 
 @media (max-width: 480px) {
   .app-header { padding: 8px 10px 10px; column-gap: 8px; }
-  .logo { font-size: 22px; letter-spacing: 1.5px; margin-right: auto; }
+  .logo { font-size: 22px; letter-spacing: 1.5px; }
   .logo .logo-mark { display: none; }
   .header-right { gap: 4px; }
   .btn-tutorial, .btn-add, .btn-menu-toggle { width: 36px; height: 36px; }

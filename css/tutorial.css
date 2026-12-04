@@ -382,8 +382,9 @@ html[data-theme="light"] {
   box-shadow: 0 10px 24px rgba(var(--lpt-sh-rgb), calc(.5 * var(--lpt-sh-k)));
 }
 .lpt-ill-account .lpt-acc b { color: var(--accent); font-weight: 400; }
-.lpt-ill-account .lpt-acc.a1 { left: -6px; bottom: 26px; transform: rotate(-5deg); }
-.lpt-ill-account .lpt-acc.a2 { right: -10px; bottom: 2px; transform: rotate(4deg); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+/* Ohne Drehung (rotate macht Text unscharf) – Versatz bleibt für den lockeren Look */
+.lpt-ill-account .lpt-acc.a1 { left: -6px; bottom: 26px; }
+.lpt-ill-account .lpt-acc.a2 { right: -10px; bottom: 2px; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 
 /* Karte */
 .lpt-ill-map .lpt-switch { position: absolute; right: 10px; top: 10px; display: flex; gap: 3px; }

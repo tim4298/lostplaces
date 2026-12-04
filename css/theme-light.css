@@ -151,6 +151,7 @@ html[data-theme="light"] .place-thumb-emoji { filter: drop-shadow(0 1px 2px rgba
 html[data-theme="light"] .status-visited  .place-thumb { background: linear-gradient(145deg, rgba(78,154,104,0.2), rgba(78,154,104,0.05)); }
 html[data-theme="light"] .status-wishlist .place-thumb { background: linear-gradient(145deg, rgba(63,124,171,0.2), rgba(63,124,171,0.05)); }
 html[data-theme="light"] .place-item-warn { color: var(--danger); }
+html[data-theme="light"] .place-item-revisit { color: #285b82; }
 @media (max-width: 768px) {
   html[data-theme="light"] .sidebar.open { box-shadow: 0 0 0 100vmax rgba(40,30,15,0.32), var(--shadow-lg); }
 }
@@ -176,6 +177,7 @@ html[data-theme="light"] .map-pin-head { box-shadow: 0 5px 12px rgba(40,30,15,0.
 html[data-theme="light"] .map-pin-emoji { background: #fffaf2; }
 html[data-theme="light"] .map-pin::after { background: rgba(40,30,15,0.35); }
 html[data-theme="light"] .map-pin-fav { border-color: #fffaf2; box-shadow: 0 2px 6px rgba(40,30,15,0.3); }
+html[data-theme="light"] .map-pin-revisit { border-color: #fffaf2; box-shadow: 0 2px 6px rgba(40,30,15,0.3); }
 html[data-theme="light"] .map-pin.is-active .map-pin-head { box-shadow: 0 0 0 4px rgba(224,92,58,0.3), 0 8px 20px rgba(40,30,15,0.4); }
 
 /* Gruppen (Cluster) */
@@ -215,6 +217,11 @@ html[data-theme="light"] .form-input[type="date"] { color-scheme: light; }
 html[data-theme="light"] .diff-btn.active:nth-child(1) { background: #c8a96e; color: #1a1208; }
 html[data-theme="light"] .status-btn.active-visited  { color: #2c6b43; }
 html[data-theme="light"] .status-btn.active-wishlist { color: #285b82; }
+html[data-theme="light"] .status-btn.active-visited  .status-box,
+html[data-theme="light"] .status-btn.active-wishlist .status-box { color: #fff; }
+html[data-theme="light"] .status-hint { color: #285b82; }
+html[data-theme="light"] .status-hint.is-warn { color: var(--danger); }
+html[data-theme="light"] .person-chip.is-name { background: #fffdf9; }
 html[data-theme="light"] .photo-upload-area:hover,
 html[data-theme="light"] .photo-upload-area:focus-within { background: rgba(128,96,38,0.05); }
 html[data-theme="light"] .photo-remove { background: #4a4239; border-color: var(--surface); }
