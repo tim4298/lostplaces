@@ -14,12 +14,25 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
 
+  <script src="js/theme.js"></script>
+  <!-- MAP-LIBS:START (Karten-Agent) -->
+  <!-- MapLibre GL (Vektorkarte, Sprache, 3D) + Leaflet-Brücke; "defer" = blockiert die Lobby nicht, js/maplayers.js wartet darauf -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"></script>
+  <!-- MAP-LIBS:END -->
+
   <!-- Reihenfolge wichtig: base zuerst -->
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/auth.css" />
   <link rel="stylesheet" href="css/app.css" />
   <link rel="stylesheet" href="css/landing.css" />
   <link rel="stylesheet" href="css/tutorial.css" />
+  <link rel="stylesheet" href="css/filters.css" />
+  <link rel="stylesheet" href="css/maplayers.css" />
+  <link rel="stylesheet" href="css/route.css" />
+  <link rel="stylesheet" href="css/clans.css" />
+  <link rel="stylesheet" href="css/theme-light.css" />
 </head>
 <body>
 
@@ -46,6 +59,7 @@
         <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .8c0 1.8-2.5 2.3-2.5 4M12 17.2h.01"/></svg>
         <span class="lp-hide-xs">Tutorial</span>
       </button>
+      <button class="lp-btn lp-btn-ghost lp-btn-sm btn-theme" onclick="toggleTheme()" aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel"></button>
       <button class="lp-btn lp-btn-primary lp-btn-sm only-guest" onclick="openAuth('login')">Anmelden</button>
       <button class="lp-btn lp-btn-primary lp-btn-sm only-auth" onclick="openMap()">Zur Karte</button>
     </div>
@@ -56,7 +70,7 @@
     <div class="lp-hero-map-wrap" aria-hidden="true"><div class="lp-hero-map" id="lpHeroMap"></div></div>
     <div class="lp-hero-shade" aria-hidden="true"></div>
     <div class="lp-hero-content">
-      <p class="lp-kicker">Urbex-Karte · privat oder mit deiner Crew</p>
+      <p class="lp-kicker">Urbex-Karte · privat oder im Clan</p>
       <h1 class="lp-title">LOST<span>PLACES</span></h1>
       <p class="lp-lead">Verlassene Orte finden, festhalten und planen – mit Fotos, Notizen und Route auf einer Karte.</p>
       <div class="lp-actions only-guest">
@@ -105,7 +119,7 @@
               <li><span aria-hidden="true">🪖</span>Militär</li>
               <li><span aria-hidden="true">🚉</span>Bahnhof</li>
               <li><span aria-hidden="true">🎢</span>Freizeitpark</li>
-              <li><span aria-hidden="true">🏚</span>Sonstiges</li>
+              <li><span aria-hidden="true">🏗️</span>Sonstiges</li>
             </ul>
           </div>
         </div>
@@ -140,6 +154,7 @@
             <dl class="lp-place-rows">
               <div><dt>Schwierigkeit</dt><dd class="lp-stars" aria-label="2 von 5">★★<span>★★★</span></dd></div>
               <div><dt>Gefahren</dt><dd class="lp-danger">Lose Bodenplatten</dd></div>
+              <div><dt>Begleitung</dt><dd>Mit Freunden · lena, jonas</dd></div>
               <div><dt>Notiz</dt><dd>Große Werkshallen, viel Graffiti, Dach teilweise eingestürzt.</dd></div>
             </dl>
             <div class="lp-place-route">
@@ -152,30 +167,40 @@
           <div class="lp-features">
             <article class="lp-feature lp-reveal">
               <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
-              <h3>Karte &amp; Satellit</h3>
-              <p>Zwischen Straßenkarte und Satellitenbild umschalten, Städte per Suche anspringen. Viele Orte nah beieinander werden automatisch gebündelt.</p>
+              <h3>Karte, Satellit &amp; 3D</h3>
+              <p>Straßenkarte, Satellitenbild oder 3D mit Gelände – neig- und drehbar. Kartensprache Deutsch, Englisch oder Landessprache, Ortsnamen ein- oder ausblenden.</p>
             </article>
             <article class="lp-feature lp-reveal" style="--lp-delay:1">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+              <h3>Eine Suche für alles</h3>
+              <p>Findet echte Orte weltweit, deine eigenen Orte und Koordinaten in jeder üblichen Schreibweise – auch Grad/Minuten/Sekunden oder einen Google-Maps-Link.</p>
+            </article>
+            <article class="lp-feature lp-reveal">
               <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
               <h3>Orte mit allen Details</h3>
-              <p>Kategorie, Status, Schwierigkeit (1–5), Zustand, Gefahren, Datum, Notizen und Fotos. Standort per Koordinaten oder Klick auf die Karte.</p>
+              <p>Kategorie, Status, Schwierigkeit, Zustand, Gefahren, Datum, Begleitung, Notizen und Fotos. Standort einfach aus Google Maps einfügen oder auf der Karte antippen.</p>
             </article>
-            <article class="lp-feature lp-reveal" style="--lp-delay:2">
+            <article class="lp-feature lp-reveal" style="--lp-delay:1">
               <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/></svg>
-              <h3>Filter &amp; Suche</h3>
-              <p>Besucht, Merkliste oder Favoriten – mit einem Klick gefiltert. Dazu eine Textsuche über alle deine Orte.</p>
+              <h3>Filter nach Wunsch</h3>
+              <p>Besucht, Merkliste, Favoriten, Kategorie, Schwierigkeit, Zustand, mit Fotos … beliebig kombinierbar. Karte und Liste zeigen nur, was passt.</p>
             </article>
             <article class="lp-feature lp-reveal">
               <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg>
               <h3>Routenplaner</h3>
-              <p>Startpunkt eingeben und Fahrzeit sowie Entfernung mit dem Auto sehen – und mit einem Klick in Google Maps weiter.</p>
+              <p>Start, bis zu 9 Zwischenstopps und Ziel. Fahrzeit und Strecke, die Route als Linie auf der Karte – und alle Stopps mit einem Klick in Google Maps.</p>
             </article>
             <article class="lp-feature lp-reveal" style="--lp-delay:1">
               <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg>
-              <h3>Privat oder mit Freunden</h3>
-              <p>Leg mehrere Accounts an: einen privaten und z.&nbsp;B. einen gemeinsamen, den du mit deiner Crew teilst. Jeder Account sieht nur seine eigenen Orte.</p>
+              <h3>Privat oder im Clan</h3>
+              <p>Deine Orte bleiben in deinem Account privat. Mit Freunden gründest du einen Clan: einladen per Benutzername oder Link, gemeinsame Listen, Chat und Abstimmungen, wohin es als Nächstes geht.</p>
             </article>
-            <article class="lp-feature lp-reveal" style="--lp-delay:2">
+            <article class="lp-feature lp-reveal">
+              <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+              <h3>Hell oder dunkel</h3>
+              <p>Standard ist dunkel. Mit Sonne/Mond oben schaltest du auf hell um – die Seite merkt sich deine Wahl.</p>
+            </article>
+            <article class="lp-feature lp-reveal" style="--lp-delay:1">
               <svg class="lp-ico lp-feature-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
               <h3>Vorschau ohne Login</h3>
               <p>Erst mal reinschauen? Die Karte lässt sich mit erfundenen Beispielorten ausprobieren – ganz ohne Account.</p>
@@ -193,12 +218,12 @@
           <li class="lp-step lp-reveal" style="--lp-delay:1">
             <span class="lp-step-num">2</span>
             <h3>Orte eintragen</h3>
-            <p>Auf die Karte klicken oder Koordinaten einfügen, Infos und Fotos dazu – fertig.</p>
+            <p>Koordinaten aus Google Maps einfügen oder auf der Karte auswählen, Infos und Fotos dazu – fertig.</p>
           </li>
           <li class="lp-step lp-reveal" style="--lp-delay:2">
             <span class="lp-step-num">3</span>
             <h3>Tour planen</h3>
-            <p>Merkliste filtern, Route berechnen, Gefahren checken – und los.</p>
+            <p>Merkliste filtern, Route mit Zwischenstopps planen, mit dem Clan abstimmen, Gefahren checken – und los.</p>
           </li>
         </ol>
         <p class="lp-center lp-reveal"><button class="lp-btn lp-btn-ghost" onclick="openTutorial()">Schritt für Schritt im Tutorial ansehen →</button></p>
@@ -266,7 +291,9 @@
           <svg class="lp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>
           <div>
             <p class="lp-warning-title">Betreten ist oft verboten</p>
-            <p>Die meisten Lostplaces sind Privatbesitz oder abgesperrt. Wer ohne Erlaubnis hineingeht, begeht schnell <strong>Hausfriedensbruch</strong> – das ist eine Straftat. Frag den Eigentümer, nutze offizielle Führungen oder bleib draußen. Lostplaces ist eine private Sammlung und keine Aufforderung, fremde Grundstücke zu betreten.</p>
+            <p>Die meisten Lostplaces sind Privatbesitz oder abgesperrt. Wer ohne Erlaubnis hineingeht, begeht schnell <strong>Hausfriedensbruch</strong> – das ist eine Straftat. Frag den Eigentümer, nutze offizielle Führungen oder bleib draußen.</p>
+            <p class="lp-warning-exception"><strong>Nur eine Ausnahme:</strong> Du bist dir <strong>absolut sicher</strong>, dass der Ort aufgegeben und der Natur überlassen wurde – frei zugänglich, nicht umzäunt oder verschlossen, keine Verbotsschilder, nichts muss geöffnet oder überwunden werden. Dann stört es den Besitzer meist nicht. Fehlt auch nur eines davon oder bist du unsicher: draußen bleiben oder den Eigentümer fragen. Betreten immer auf eigene Gefahr.</p>
+            <p>Lostplaces ist eine private Sammlung und keine Aufforderung, fremde Grundstücke zu betreten.</p>
           </div>
         </div>
 
@@ -277,7 +304,7 @@
             <ul class="lp-list">
               <li><b>Nichts zerstören.</b> Nichts aufbrechen, kein Vandalismus, keine Graffiti.</li>
               <li><b>Nichts mitnehmen.</b> Auch keine „Andenken“ – der Ort soll so bleiben, wie du ihn gefunden hast.</li>
-              <li><b>Standorte nicht öffentlich posten.</b> Sonst kommen Plünderer und Sprayer. Koordinaten nur an Leute geben, denen du vertraust.</li>
+              <li><b>Standorte nicht öffentlich posten.</b> Sonst kommen Plünderer und Sprayer. Koordinaten nur an Leute geben, denen du vertraust – zum Beispiel in deinem Clan.</li>
               <li><b>Respekt</b> vor dem Ort, seiner Geschichte, Eigentümern und Anwohnern.</li>
             </ul>
           </div>
@@ -319,7 +346,7 @@
       <div class="lp-footer-top">
         <div>
           <a class="lp-logo" href="#lp-top" data-lp-scroll>LOST<span>PLACES</span></a>
-          <p class="lp-footer-claim">Ein Hobbyprojekt unter Freunden. Vergessene Orte entdecken – mit Respekt.</p>
+          <p class="lp-footer-claim">Vergessene Orte entdecken – mit Respekt.</p>
         </div>
         <div class="lp-footer-links">
           <button class="lp-link" onclick="openTutorial()">Tutorial</button>
@@ -342,11 +369,11 @@
         <div>
           <p class="lp-credits-title">Karten &amp; Dienste</p>
           <ul>
-            <li>Startseiten-Karte: Esri World Dark Gray Base – Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, and the GIS user community</li>
-            <li>Straßenkarte in der App: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</li>
-            <li>Satellitenbilder: © Esri World Imagery</li>
+            <li>Startseiten-Karte: Esri World Dark Gray Base / World Light Gray Base – Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, and the GIS user community</li>
+            <li>Straßenkarte in der App: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · Daten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</li>
+            <li>Satellitenbilder: © Esri World Imagery · 3D-Gelände: Mapzen Terrain Tiles (AWS Open Data)</li>
             <li>Ortssuche: <a href="https://nominatim.org/" target="_blank" rel="noopener">Nominatim</a> · Routen: <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a></li>
-            <li>Kartenbibliothek: <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a></li>
+            <li>Kartenbibliotheken: <a href="https://leafletjs.com/" target="_blank" rel="noopener">Leaflet</a> · <a href="https://maplibre.org/" target="_blank" rel="noopener">MapLibre GL</a></li>
           </ul>
         </div>
       </div>
@@ -414,19 +441,22 @@
   <div class="header-controls">
     <div class="city-search-wrap">
       <svg class="ic city-search-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input class="city-search-input" id="citySearchInput" placeholder="Stadt oder Ort suchen…" autocomplete="off"
-        aria-label="Stadt oder Ort suchen" oninput="onCityInput()" onkeydown="onCityKey(event)" />
-      <button class="city-search-btn" onclick="doSearchCity()" aria-label="Suchen" title="Suchen">
+      <!-- Vorschlagsliste + Logik: js/search.js (createPlaceSearch) -->
+      <input class="city-search-input" id="citySearchInput" placeholder="Ort, Adresse oder Koordinaten…" autocomplete="off"
+        spellcheck="false" aria-label="Ort, Adresse oder Koordinaten suchen" />
+      <button class="city-search-btn" id="citySearchBtn" type="button" aria-label="Suchen" title="Suchen">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </button>
-      <div class="city-suggestions" id="citySuggestions"></div>
     </div>
     <div class="map-switcher" role="group" aria-label="Kartenansicht">
-      <button class="map-switch-btn active" id="btnStreet"    onclick="switchLayer('street')">
+      <button class="map-switch-btn active" id="btnStreet"    onclick="switchLayer('street')" aria-pressed="true" title="Straßenkarte">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Karte</button>
-      <button class="map-switch-btn"        id="btnSatellite" onclick="switchLayer('satellite')">
+      <button class="map-switch-btn"        id="btnSatellite" onclick="switchLayer('satellite')" aria-pressed="false" title="Satellitenbild">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Satellit</button>
+      <button class="map-switch-btn"        id="btn3d"        onclick="switchLayer('3d')" aria-pressed="false" title="3D-Satellit mit Gelände (neigen und drehen)">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 20 6.5-11 4 6.5 2.5-3.5L21 20z"/><path d="M8 4.5 9.5 7 11 4.5"/></svg>3D</button>
     </div>
+    <div class="map-options" id="mapOptions"></div>
   </div>
   <div class="header-right">
     <span class="preview-badge only-preview" title="Du siehst Beispiel-Orte">
@@ -435,6 +465,10 @@
       <span class="user-avatar" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
       <span id="headerUsername"></span>
     </div>
+    <button class="btn btn-ghost btn-route-planner" onclick="openRoutePlanner()" title="Route planen" aria-label="Routenplaner öffnen">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/></svg><span class="btn-label">Route</span></button>
+    <button class="btn btn-ghost btn-clans only-auth" onclick="openClans()" title="Clans"><span class="btn-label">Clans</span></button>
+    <button class="btn btn-ghost btn-theme" onclick="toggleTheme()" aria-label="Hell/Dunkel umschalten" title="Hell/Dunkel"></button>
     <button class="btn btn-ghost btn-tutorial" onclick="openTutorial()" aria-label="Tutorial" title="Tutorial">
       <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.7 1c0 2-2.9 2.6-2.9 4"/><path d="M12 17.5h.01"/></svg><span class="btn-label">Tutorial</span></button>
     <button class="btn btn-primary btn-add" onclick="openAddModal()" title="Ort hinzufügen">
@@ -465,14 +499,14 @@
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input class="search-box" id="searchInput" placeholder="Orte durchsuchen…" aria-label="Orte durchsuchen" oninput="renderSidebar()" />
       </div>
-      <div class="filter-row" role="group" aria-label="Orte auf der Karte anzeigen">
-        <button class="filter-btn active" id="fAll"      onclick="setVisFilter('all')">Alle</button>
-        <button class="filter-btn"        id="fVisited"  onclick="setVisFilter('visited')"><i class="filter-dot dot-visited"></i>Besucht</button>
-        <button class="filter-btn"        id="fWishlist" onclick="setVisFilter('wishlist')"><i class="filter-dot dot-wishlist"></i>Merkliste</button>
-        <button class="filter-btn"        id="fFav"      onclick="setVisFilter('fav')">
-          <svg class="ic ic-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/></svg>Favoriten</button>
-        <button class="filter-btn"        id="fNone"     onclick="setVisFilter('none')">Keine</button>
+      <div class="filter-row" role="group" aria-label="Orte auf Karte und Liste filtern">
+        <button class="filter-btn active" id="fAll"  onclick="setVisMode('all')" aria-pressed="true">Alle</button>
+        <button class="filter-btn"        id="fNone" onclick="setVisMode('none')" aria-pressed="false">Keine</button>
+        <button class="filter-btn filter-open-btn" id="fMore" onclick="toggleFilterPanel()" aria-haspopup="dialog" aria-expanded="false" aria-controls="filterPanel">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/></svg>Filter<span class="filter-badge" id="filterBadge" hidden></span></button>
       </div>
+      <!-- Inhalt wird in js/app.js (renderFilterPanel) erzeugt -->
+      <div class="filter-panel" id="filterPanel" role="dialog" aria-label="Filter" hidden></div>
     </div>
     <div class="place-list" id="placeList">
       <div class="empty-list">Wird geladen…</div>
@@ -491,6 +525,7 @@
 
   <div class="map-area">
     <div id="map"></div>
+    <div id="map3d" aria-label="3D-Karte"></div>
     <div class="map-hint" id="mapHint" style="opacity:0;">–</div>
     <div class="pick-overlay" id="pickOverlay">
       <span class="pick-pulse" aria-hidden="true"></span>
@@ -552,7 +587,7 @@
               <option value="Militär">🪖 Militär / Bunker</option>
               <option value="Bahnhof">🚉 Bahnhof / Tunnel</option>
               <option value="Freizeitpark">🎢 Freizeitpark</option>
-              <option value="Sonstiges">🏚 Sonstiges</option>
+              <option value="Sonstiges">🏗️ Sonstiges</option>
             </select>
           </div>
           <div class="form-group">
@@ -562,7 +597,23 @@
         </div>
       </section>
 
-      <!-- 2 · Status & Bewertung -->
+      <!-- 2 · Standort -->
+      <section class="form-section">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Standort <span class="req">*</span>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="fieldCoords">Koordinaten</label>
+          <div class="coord-input-row">
+            <input class="form-input" id="fieldCoords" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="z.B. 48.2093, 16.3725" oninput="updateCoordHint()" aria-describedby="coordHint" />
+            <button class="btn-pick-location" id="btnPickLocation" type="button" onclick="startPickingLocation()">Auf Karte auswählen</button>
+          </div>
+          <div class="coord-hint" id="coordHint" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- 3 · Status & Bewertung -->
       <section class="form-section">
         <div class="form-section-title">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-5M10 20V10M16 20V6M22 20V3"/></svg>Status &amp; Bewertung
@@ -605,7 +656,30 @@
         </div>
       </section>
 
-      <!-- 3 · Sicherheit -->
+      <!-- 4 · Begleitung -->
+      <section class="form-section">
+        <div class="form-section-title">
+          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/></svg>Begleitung
+        </div>
+        <div class="status-toggle" role="group" aria-label="Begleitung">
+          <button class="status-btn" id="btnAlone" type="button" onclick="setCompany('alone')" aria-pressed="false">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Alleine</button>
+          <button class="status-btn" id="btnFriends" type="button" onclick="setCompany('friends')" aria-pressed="false">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/></svg>Mit Freunden</button>
+        </div>
+        <div class="form-group companion-group" id="companionGroup" hidden>
+          <label class="form-label" for="companionInput">Wer war dabei?</label>
+          <div class="chip-input" id="companionBox" onclick="document.getElementById('companionInput').focus()">
+            <span class="chip-input-list" id="companionChips"></span>
+            <input class="chip-input-field" id="companionInput" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="Benutzername eingeben…" oninput="onCompanionInput()" onkeydown="onCompanionKey(event)" />
+          </div>
+          <div class="companion-suggest" id="companionSuggest" role="listbox" aria-label="Vorschläge"></div>
+          <div class="form-hint">Enter oder Komma fügt eine Person hinzu, × entfernt sie.</div>
+        </div>
+      </section>
+
+      <!-- 5 · Sicherheit -->
       <section class="form-section form-section-danger">
         <div class="form-section-title">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>Sicherheit
@@ -616,34 +690,7 @@
         </div>
       </section>
 
-      <!-- 4 · Standort -->
-      <section class="form-section">
-        <div class="form-section-title">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Standort <span class="req">*</span>
-        </div>
-        <div class="coord-method-tabs" role="group" aria-label="Standort festlegen">
-          <button class="coord-tab active" id="tabCoords" onclick="setCoordMethod('coords')">Koordinaten eingeben</button>
-          <button class="coord-tab"        id="tabCursor" onclick="setCoordMethod('cursor')">Auf Karte auswählen</button>
-        </div>
-        <div class="coord-panel active" id="panelCoords">
-          <div class="coord-row">
-            <div class="form-group">
-              <label class="form-label" for="fieldLat">Breitengrad (Lat)</label>
-              <input class="form-input" id="fieldLat" placeholder="48.2093" type="number" step="any" inputmode="decimal" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="fieldLng">Längengrad (Lng)</label>
-              <input class="form-input" id="fieldLng" placeholder="16.3725" type="number" step="any" inputmode="decimal" />
-            </div>
-          </div>
-        </div>
-        <div class="coord-panel" id="panelCursor">
-          <button class="btn-pick-location" id="btnPickLocation" onclick="startPickingLocation()">Standort auf der Karte auswählen</button>
-          <div class="pick-hint" id="pickHint">Noch kein Standort gewählt.</div>
-        </div>
-      </section>
-
-      <!-- 5 · Notizen & Fotos -->
+      <!-- 6 · Notizen & Fotos -->
       <section class="form-section">
         <div class="form-section-title">
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Notizen &amp; Fotos
@@ -662,6 +709,9 @@
           <div class="photo-preview-row" id="photoPreviewRow"></div>
         </div>
       </section>
+
+      <!-- 7 · Clan-Bereich (Inhalt kommt aus js/clans.js: LPClans.renderShareSlot) -->
+      <div id="clanShareSlot"></div>
     </div>
 
     <div class="modal-footer">
@@ -684,8 +734,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/demo.js"></script>
 <script src="js/data.js"></script>
+<script src="js/search.js"></script>
 <script src="js/app.js"></script>
+<script src="js/maplayers.js"></script>
+<script src="js/route.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/clans.js"></script>
 <script src="js/landing.js"></script>
 <script src="js/tutorial.js"></script>
 </body>

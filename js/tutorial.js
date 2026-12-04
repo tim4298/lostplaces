@@ -8,7 +8,7 @@
 (function () {
   // ════════════════════ ILLUSTRATIONEN (Inline-SVG/HTML, keine Bilder) ════════════════════
 
-  // Kartenhintergrund (Straßen, Fluss, Parks) – für Schritt 3 und 7
+  // Kartenhintergrund (Straßen, Fluss, Parks) – für Karte, Suche und Route
   const MAP_BG = `
     <svg viewBox="0 0 300 240" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="300" height="240" class="f-panel"/>
@@ -25,6 +25,15 @@
 
   // Kartenpin-Form (SVG)
   const pinPath = 'M0 -24 C -10 -24 -16 -16 -16 -9 C -16 2 0 14 0 14 C 0 14 16 2 16 -9 C 16 -16 10 -24 0 -24 Z';
+
+  // Kleine Strich-Symbole (wie in der App)
+  const ICO = {
+    funnel: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/></svg>',
+    layers: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>',
+    sun: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    moon: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+    search: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
+  };
 
   const ILL = {
     welcome: `
@@ -73,51 +82,73 @@
         <div class="lpt-mock lpt-login">
           <div class="lpt-h">LOST<span>PLACES</span></div>
           <div class="lpt-label">Benutzername</div>
-          <div class="lpt-field">tim_privat<i class="lpt-caret"></i></div>
+          <div class="lpt-field">markus_privat<i class="lpt-caret"></i></div>
           <div class="lpt-label">Passwort</div>
           <div class="lpt-field">••••••••</div>
           <div class="lpt-mbtn">Anmelden</div>
         </div>
-        <div class="lpt-acc a1">👤 <b>tim_privat</b></div>
-        <div class="lpt-acc a2">👥 <b>tim_und_freunde</b></div>
+        <div class="lpt-acc a1">👤 <b>markus_privat</b></div>
+        <div class="lpt-acc a2">🛡️ Clan <b>Ruhrpott-Crew</b></div>
       </div>`,
 
     map: `
       <div class="lpt-ill lpt-ill-map">
         <div class="lpt-mapbox">
           ${MAP_BG}
-          <div class="lpt-pin v" style="left:62px; top:120px"><span class="lpt-pin-head"><span>🏭</span></span><i class="lpt-fav">★</i></div>
-          <div class="lpt-pin w" style="left:236px; top:150px"><span class="lpt-pin-head"><span>🏥</span></span></div>
-          <div class="lpt-pin v" style="left:150px; top:196px"><span class="lpt-pin-head"><span>⛪</span></span></div>
-          <div class="lpt-cluster lpt-pulse" style="left:172px; top:104px">3</div>
-          <div class="lpt-search">🔍 Ruhrgeb<i class="lpt-caret"></i></div>
-          <div class="lpt-sugg"><div>Ruhrgebiet, Deutschland</div><div>Ruhr, Nordrhein-Westfalen</div></div>
-          <div class="lpt-switch"><span class="lpt-chip on">Karte</span><span class="lpt-chip">Satellit</span></div>
+          <div class="lpt-pin v" style="left:56px; top:96px"><span class="lpt-pin-head"><span>🏭</span></span><i class="lpt-fav">★</i></div>
+          <div class="lpt-pin w" style="left:92px; top:196px"><span class="lpt-pin-head"><span>🏥</span></span></div>
+          <div class="lpt-pin v" style="left:186px; top:206px"><span class="lpt-pin-head"><span>⛪</span></span></div>
+          <div class="lpt-cluster lpt-pulse" style="left:150px; top:150px">3</div>
+          <div class="lpt-switch"><span class="lpt-chip on">Karte</span><span class="lpt-chip">Satellit</span><span class="lpt-chip">3D</span></div>
+          <div class="lpt-layers">${ICO.layers}</div>
+          <div class="lpt-opts">
+            <div class="lpt-label">Kartensprache</div>
+            <div class="lpt-seg3"><span class="on">Deutsch</span><span>Englisch</span><span>Original</span></div>
+            <div class="lpt-toggle-row">Namen anzeigen <i class="lpt-toggle on"></i></div>
+          </div>
           <div class="lpt-zoom"><span>+</span><span>−</span></div>
         </div>
+      </div>`,
+
+    search: `
+      <div class="lpt-ill lpt-ill-search">
+        <div class="lpt-mapbox">
+          ${MAP_BG}
+          <div class="lpt-pin h lpt-bob" style="left:206px; top:178px"><span class="lpt-pin-head"><span>📍</span></span></div>
+        </div>
+        <div class="lpt-mock lpt-sbox">
+          <div class="lpt-sfield">${ICO.search}<span>51°27'00"N 7°06'00"E</span><i class="lpt-caret"></i></div>
+          <div class="lpt-sres">
+            <div class="on"><span>🧭</span><b>51.45000, 7.10000</b><em>Koordinaten</em></div>
+            <div><span>🏭</span><b>Alte Spinnerei</b><em>dein Ort</em></div>
+            <div><span>🌍</span><b>Essen, Deutschland</b><em>Ort</em></div>
+          </div>
+        </div>
+        <div class="lpt-fmt f1">51.45, 7.10</div>
+        <div class="lpt-fmt f2">maps.google.com/…</div>
       </div>`,
 
     form: `
       <div class="lpt-ill lpt-ill-form">
         <div class="lpt-mock lpt-form">
           <div class="lpt-h">Neuen Ort eintragen</div>
-          <div class="lpt-label">Name des Ortes *</div>
-          <div class="lpt-field" style="margin-bottom:8px">Alte Spinnerei<i class="lpt-caret"></i></div>
+          <div class="lpt-label"><b>1</b> Name &amp; Kategorie</div>
+          <div class="lpt-field" style="margin-bottom:5px">Alte Spinnerei</div>
           <div class="lpt-row">
-            <span class="lpt-cat on">🏭</span><span class="lpt-cat">🏥</span><span class="lpt-cat">🏰</span><span class="lpt-cat">🏨</span><span class="lpt-cat">⛪</span><span class="lpt-cat">🪖</span><span class="lpt-cat">🚉</span><span class="lpt-cat">…</span>
+            <span class="lpt-cat on">🏭</span><span class="lpt-cat">🏥</span><span class="lpt-cat">🏰</span><span class="lpt-cat">🏨</span><span class="lpt-cat">⛪</span><span class="lpt-cat">🪖</span><span class="lpt-cat">🚉</span><span class="lpt-cat">🏗️</span>
           </div>
+          <div class="lpt-label"><b>2</b> Standort</div>
           <div class="lpt-row">
-            <span class="lpt-chip lpt-status on-g">✓ Bereits besucht</span><span class="lpt-chip lpt-status">★ Möchte ich</span>
+            <div class="lpt-field lpt-grow">51.45000, 7.10000<i class="lpt-caret"></i></div><span class="lpt-pick">📍 Karte</span>
           </div>
-          <div class="lpt-row" style="align-items:center">
-            <span class="lpt-label" style="margin:0 4px 0 0">Schwierigkeit</span>
-            <span class="lpt-chip lpt-diff on">1</span><span class="lpt-chip lpt-diff on">2</span><span class="lpt-chip lpt-diff on">3</span><span class="lpt-chip lpt-diff">4</span><span class="lpt-chip lpt-diff">5</span>
+          <div class="lpt-label">Begleitung</div>
+          <div class="lpt-row">
+            <span class="lpt-chip lpt-status">Alleine</span><span class="lpt-chip lpt-status on-g">Mit Freunden</span>
           </div>
           <div class="lpt-row" style="margin:0">
-            <span class="lpt-pick">📍 Auf Karte auswählen</span><span class="lpt-photo">📷</span><span class="lpt-photo" style="color:var(--gold)">★</span>
+            <div class="lpt-field lpt-grow" style="color:var(--muted)">lena, jonas</div><span class="lpt-share">🛡️ Im Clan teilen <i class="lpt-toggle on"></i></span>
           </div>
         </div>
-        <div class="lpt-pin v lpt-bob lpt-dropping" style="position:absolute"><span class="lpt-pin-head"><span>🏭</span></span></div>
       </div>`,
 
     list: `
@@ -125,14 +156,22 @@
         <div class="lpt-mock lpt-side">
           <div class="lpt-side-head">
             <div class="lpt-filters">
-              <span class="lpt-chip">Alle</span><span class="lpt-chip on-g">Besucht</span><span class="lpt-chip">Merkliste</span><span class="lpt-chip">★ Favoriten</span><span class="lpt-chip">Keine</span>
+              <span class="lpt-chip">Alle</span><span class="lpt-chip">Keine</span><span class="lpt-chip on lpt-fbtn">${ICO.funnel} Filter <i>2</i></span>
             </div>
-            <div class="lpt-field" style="color:var(--muted)">Orte durchsuchen…</div>
+            <div class="lpt-count-row">2 von 9 Orten</div>
           </div>
-          <div class="lpt-sec"><span class="lpt-dot g"></span>Besucht (1)</div>
           <div class="lpt-item on"><div class="lpt-item-n">🏭 Alte Spinnerei <i>★</i></div><span class="lpt-tag g">✓ Besucht — Fabrik</span></div>
-          <div class="lpt-sec"><span class="lpt-dot b"></span>Möchte ich besuchen (1)</div>
-          <div class="lpt-item"><div class="lpt-item-n">🪖 Bunkeranlage Nord</div><span class="lpt-tag b">★ Merkliste — Militär</span></div>
+          <div class="lpt-item"><div class="lpt-item-n">🏰 Schloss Nebelstein <i>★</i></div><span class="lpt-tag g">✓ Besucht — Schloss</span></div>
+          <div class="lpt-item"><div class="lpt-item-n">🏨 Grandhotel Seeblick</div><span class="lpt-tag g">✓ Besucht — Hotel</span></div>
+        </div>
+        <div class="lpt-mock lpt-fmenu">
+          <div class="lpt-ck on"><i></i>Besucht</div>
+          <div class="lpt-ck"><i></i>Merkliste</div>
+          <div class="lpt-ck on"><i></i>★ Favoriten</div>
+          <div class="lpt-fsep"></div>
+          <div class="lpt-dd">Kategorie <span>▾</span></div>
+          <div class="lpt-dd">Schwierigkeit <span>▾</span></div>
+          <div class="lpt-ck"><i></i>mit Fotos</div>
         </div>
       </div>`,
 
@@ -145,6 +184,7 @@
             <div class="lpt-det-meta">51.45000, 7.10000 · Schwierigkeit ●●○○○</div>
             <div class="lpt-danger">⚠️ Lose Bodenplatten</div>
             <div class="lpt-photos"><div class="lpt-ph p1"></div><div class="lpt-ph p2"></div><div class="lpt-ph p3"></div></div>
+            <div class="lpt-rhere">🧭 Route hierher planen</div>
             <div class="lpt-actions"><span class="lpt-edit">✎ Bearbeiten</span><span class="lpt-del">🗑 Löschen</span></div>
           </div>
         </div>
@@ -155,20 +195,56 @@
       <div class="lpt-ill lpt-ill-route">
         <div class="lpt-mapbox">
           ${MAP_BG}
-          <svg viewBox="0 0 300 150" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
-            <path class="lpt-routeline" d="M34 118 C 80 120, 90 60, 140 70 S 220 40, 252 36"/>
-            <circle cx="34" cy="118" r="7" class="f-bg"/><circle cx="34" cy="118" r="4.5" class="f-accent"/>
+          <svg viewBox="0 0 300 130" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true">
+            <path class="lpt-routeline" d="M30 104 C 70 106, 80 70, 118 66 S 190 74, 210 48 S 250 22, 268 26"/>
+            <circle cx="30" cy="104" r="7" class="f-bg"/><circle cx="30" cy="104" r="4.5" class="f-accent"/>
           </svg>
-          <div class="lpt-pin h" style="left:252px; top:36px"><span class="lpt-pin-head"><span>🏰</span></span></div>
+          <div class="lpt-pin v" style="left:118px; top:66px"><span class="lpt-pin-head"><span>🏭</span></span></div>
+          <div class="lpt-pin h" style="left:268px; top:26px"><span class="lpt-pin-head"><span>🏰</span></span></div>
         </div>
         <div class="lpt-mock lpt-rcard">
-          <div class="lpt-rtitle">🚗 Routenplaner</div>
-          <div class="lpt-rrow"><div class="lpt-field">Köln<i class="lpt-caret"></i></div><span class="lpt-mbtn" style="padding:7px 10px">Los</span></div>
+          <div class="lpt-rstop"><i class="a">A</i><div class="lpt-field">Köln</div></div>
+          <div class="lpt-rstop"><i class="m"></i><div class="lpt-field">🏭 Alte Spinnerei</div></div>
+          <div class="lpt-rstop"><i class="b">B</i><div class="lpt-field">🏰 Schloss Nebelstein</div></div>
+          <div class="lpt-radd">+ Zwischenstopp</div>
           <div class="lpt-res">
-            <div><div class="lpt-dur">🚗 1h 25min</div><div class="lpt-dist">112.4 km · Auto</div></div>
-            <span class="lpt-gm">In Google Maps öffnen ↗</span>
+            <div><span class="lpt-dur">2h 10min</span> <span class="lpt-dist">· 168 km</span></div>
+            <span class="lpt-gm">Google Maps ↗</span>
           </div>
         </div>
+      </div>`,
+
+    clans: `
+      <div class="lpt-ill lpt-ill-clans">
+        <div class="lpt-mock lpt-chat">
+          <div class="lpt-chat-head">🛡️ <b>Ruhrpott-Crew</b><span>4 Mitglieder</span></div>
+          <div class="lpt-chat-body">
+            <div class="lpt-msg"><em>lena</em>Wie wär’s mit dem hier?</div>
+            <div class="lpt-shared">🏥 <b>Sanatorium am Waldrand</b></div>
+            <div class="lpt-poll">
+              <div class="lpt-poll-q">Sollen wir dort hin?</div>
+              <div class="lpt-bar yes"><span style="width:75%"></span><em>Ja · 3</em></div>
+              <div class="lpt-bar no"><span style="width:25%"></span><em>Nein · 1</em></div>
+            </div>
+            <div class="lpt-decide">👑 markus: Kommt auf „Wollen wir hin“ ✓</div>
+          </div>
+        </div>
+        <div class="lpt-roles">
+          <span title="Anführer">👑</span><span title="Vize-Anführer">⭐</span><span>👤</span><span>👤</span>
+        </div>
+      </div>`,
+
+    theme: `
+      <div class="lpt-ill lpt-ill-theme">
+        <div class="lpt-tw dark">
+          <div class="lpt-tw-bar"><b>LOST<span>PLACES</span></b><i class="lpt-tw-btn">${ICO.moon}</i></div>
+          <div class="lpt-tw-map"><i class="p1"></i><i class="p2"></i><i class="p3"></i></div>
+        </div>
+        <div class="lpt-tw light">
+          <div class="lpt-tw-bar"><b>LOST<span>PLACES</span></b><i class="lpt-tw-btn">${ICO.sun}</i></div>
+          <div class="lpt-tw-map"><i class="p1"></i><i class="p2"></i><i class="p3"></i></div>
+        </div>
+        <div class="lpt-tswitch"><span class="m">${ICO.moon}</span><span class="s">${ICO.sun}</span><i></i></div>
       </div>`,
 
     safety: `
@@ -188,7 +264,7 @@
         <div class="lpt-ring r3"></div><div class="lpt-ring r2"></div><div class="lpt-ring r1"></div>
         <div class="lpt-pin v lpt-bob"    style="left:40px;  top:64px"><span class="lpt-pin-head"><span>🏰</span></span></div>
         <div class="lpt-pin w lpt-bob d2" style="left:262px; top:84px"><span class="lpt-pin-head"><span>🚉</span></span></div>
-        <div class="lpt-pin v lpt-bob d3" style="left:232px; top:206px"><span class="lpt-pin-head"><span>🏚</span></span></div>
+        <div class="lpt-pin v lpt-bob d3" style="left:232px; top:206px"><span class="lpt-pin-head"><span>🏗️</span></span></div>
         <div class="lpt-pin w lpt-bob"    style="left:66px;  top:196px"><span class="lpt-pin-head"><span>🎢</span></span></div>
         <svg class="lpt-bigpin lpt-bob d2" viewBox="-18 -26 36 42" aria-hidden="true">
           <path d="${pinPath}" class="f-accent"/><circle cy="-9" r="6.5" class="f-bg"/><circle cy="-9" r="3" class="f-accent2"/>
@@ -209,9 +285,10 @@
         <p>Lostplaces ist deine Karte für verlassene Orte: alte Fabriken, Krankenhäuser, Schlösser, Bunker und vieles mehr.
         Du trägst Orte ein, die du schon besucht hast oder noch besuchen möchtest.</p>
         <ul class="lpt-list">
-          ${li('🗺️', 'Alle deine Orte auf einer Karte – auch als Luftbild.')}
+          ${li('🗺️', 'Alle deine Orte auf einer Karte – als Straßenkarte, Satellitenbild oder in 3D.')}
           ${li('📷', 'Zu jedem Ort Fotos, Notizen, Zustand und Gefahrenhinweise.')}
-          ${li('🚗', 'Fahrzeit und Route zum Ort mit einem Klick.')}
+          ${li('🚗', 'Routen mit Zwischenstopps planen – mit Fahrzeit und Strecke.')}
+          ${li('🛡️', 'Mit Freunden im <b>Clan</b> Orte teilen, chatten und abstimmen.')}
         </ul>
         <p class="lpt-note">In ein paar kurzen Schritten zeigen wir dir alles.
         <span class="lpt-hide-touch">Blättern geht auch mit den Pfeiltasten ← →.</span>
@@ -221,12 +298,12 @@
       key: 'Account', ill: 'account',
       title: 'Anmelden – ganz ohne E-Mail',
       html: () => `
-        <p>Du brauchst nur einen <b>Benutzernamen</b> und ein <b>Passwort mit mindestens 6 Zeichen</b>.
+        <p>Du brauchst nur einen <b>Benutzernamen</b> (z.&nbsp;B. <b>markus</b>) und ein <b>Passwort mit mindestens 6 Zeichen</b>.
         Eine E-Mail-Adresse ist nicht nötig.</p>
         <ul class="lpt-list">
-          ${li('👤', 'Du kannst mehrere Accounts haben – zum Beispiel einen nur für dich und einen, den du mit Freunden teilst.')}
-          ${li('👥', 'Geteilter Account: Wer die Zugangsdaten kennt, sieht dieselben Orte und kann sie auch bearbeiten.')}
-          ${li('🔒', 'Jeder Account sieht nur seine eigenen Orte.')}
+          ${li('🔒', 'Deine Orte sind privat: Jeder Account sieht nur seine eigenen Orte.')}
+          ${li('🛡️', 'Mit Freunden unterwegs? Gründet einen <b>Clan</b> – jeder behält seinen eigenen Account. Mehr dazu im Schritt „Clans“.')}
+          ${li('👤', 'Du kannst auch mehrere eigene Accounts anlegen, jeder mit seiner eigenen Karte.')}
           ${li('👀', `Ohne Account kannst du die Karte mit <b>Beispiel-Orten</b> ansehen. Eigene Orte speichern geht erst nach dem ${ui('Anmelden')}.`)}
         </ul>`,
     },
@@ -234,13 +311,25 @@
       key: 'Karte', ill: 'map',
       title: 'Die Karte erkunden',
       html: () => `
-        <p>Oben in der Leiste suchst du nach einer <b>Stadt oder einem Ort</b>. Schon beim Tippen erscheinen Vorschläge –
-        mit Enter springst du zum ersten Treffer.</p>
+        <p>Oben schaltest du die Ansicht um: ${ui('Karte')} ${ui('Satellit')} ${ui('3D')}.</p>
         <ul class="lpt-list">
-          ${li('🛰️', `${ui('Karte')} / ${ui('Satellit')} schaltet zwischen Straßenkarte und Luftbild um.`)}
-          ${li('🔍', `Zoomen mit dem Mausrad, mit zwei Fingern oder mit ${ui('+')} ${ui('−')} unten rechts.`)}
+          ${li('🛰️', '<b>Karte</b> = Straßenkarte, <b>Satellit</b> = Luftbild, <b>3D</b> = Satellitenbild mit Gelände. In 3D kannst du die Karte neigen und drehen.')}
+          ${li('🗂️', '<b>Ebenen-Symbol</b> → Optionen: <b>Kartensprache</b> Deutsch, Englisch oder Original (Landessprache) und <b>Namen anzeigen</b> – blendet Orts- und Ländernamen ein oder aus, auch auf dem Satellitenbild.')}
+          ${li('🔍', `Zoomen mit dem Mausrad, mit zwei Fingern oder mit ${ui('+')} ${ui('−')}.`)}
           ${li('🔢', 'Liegen Orte nah beieinander, werden sie zu einem <b>goldenen Kreis mit Zahl</b> zusammengefasst. Ein Klick darauf zoomt hinein.')}
           ${li('🏭', 'Jede Stecknadel zeigt das Symbol der Kategorie: <span class="lpt-dot g"></span> grün = besucht, <span class="lpt-dot b"></span> blau = Merkliste. Ein kleiner goldener <b>Stern</b> = Favorit.')}
+        </ul>`,
+    },
+    {
+      key: 'Suche', ill: 'search',
+      title: 'Suchen: Orte, Koordinaten, deine Orte',
+      html: () => `
+        <p>Das Suchfeld oben findet fast alles. Schon beim Tippen erscheinen Vorschläge –
+        ein Klick darauf, und die Karte springt hin.</p>
+        <ul class="lpt-list">
+          ${li('🌍', '<b>Echte Orte weltweit:</b> Städte, Dörfer, Adressen.')}
+          ${li('📌', '<b>Deine eigenen Orte</b> – einfach den Namen eintippen.')}
+          ${li('🧭', '<b>Koordinaten</b> in allen üblichen Schreibweisen, z.&nbsp;B. <code>51.45, 7.10</code> oder <code>51°27\'00"N 7°06\'00"E</code> – sogar ein kopierter <b>Google-Maps-Link</b> klappt.')}
         </ul>`,
     },
     {
@@ -249,24 +338,25 @@
       html: () => `
         <p>Klick oben rechts auf ${ui('+ Ort hinzufügen')}. Pflicht sind nur der <b>Name</b> und der <b>Standort</b>.</p>
         <ul class="lpt-list">
-          ${li('📍', `Standort: Koordinaten eintippen (Breitengrad / Längengrad) – oder ${ui('Auf Karte auswählen')} und dann auf die Karte klicken. Esc bricht ab.`)}
-          ${li('🏷️', `Kategorie wählen (10 Stück, z. B. Fabrik, Krankenhaus, Bunker) und den Status: ${ui('Bereits besucht')} oder ${ui('Möchte ich besuchen')}.`)}
-          ${li('📊', 'Schwierigkeit von 1 bis 5, Zustand des Gebäudes, Gefahrenhinweise und Besuchsdatum.')}
-          ${li('⭐', 'Als Favorit markieren, Notizen schreiben und Fotos hochladen – auch mehrere auf einmal.')}
-          ${li('💾', `${ui('Speichern')} – der Ort ist sofort in deinem Account gespeichert.`)}
+          ${li('🏷️', 'Zuerst Name und Kategorie, z.&nbsp;B. Fabrik, Krankenhaus oder 🏗️ Sonstiges.')}
+          ${li('📍', `Gleich danach der <b>Standort</b>: ein einziges Feld für die Koordinaten – einfach aus Google Maps kopieren und einfügen. Oder ${ui('Auf Karte auswählen')}: Das Formular verschwindet kurz, du klickst auf die Stelle, fertig.`)}
+          ${li('📊', `Status (${ui('Bereits besucht')} oder ${ui('Möchte ich besuchen')}), Schwierigkeit 1–5, Zustand, Gefahren und Datum.`)}
+          ${li('👥', '<b>Begleitung:</b> alleine oder mit Freunden – deren Benutzernamen kannst du eintragen.')}
+          ${li('🛡️', 'Bist du in einem Clan, kannst du den Ort dort <b>optional teilen</b>.')}
+          ${li('⭐', `Favorit, Notizen und Fotos dazu – dann ${ui('Speichern')}.`)}
         </ul>`,
     },
     {
       key: 'Liste & Filter', ill: 'list',
       title: 'Orte finden und filtern',
       html: () => `
-        <p>In der Seitenleiste links stehen alle deine Orte, aufgeteilt in <b>Besucht</b> und <b>Möchte ich besuchen</b>.
+        <p>In der Seitenleiste links stehen alle deine Orte.
         Auf dem Handy öffnest du die Liste mit dem Knopf ${ui('☰')} oben links.</p>
         <ul class="lpt-list">
-          ${li('🎨', '<span class="lpt-dot g"></span> <b>Grün</b> = schon besucht, <span class="lpt-dot b"></span> <b>Blau</b> = Merkliste (möchte ich besuchen).')}
-          ${li('🎛️', `Die Filter ${ui('Alle')} ${ui('Besucht')} ${ui('Merkliste')} ${ui('★ Favoriten')} ${ui('Keine')} bestimmen, welche Orte auf der Karte zu sehen sind. „Keine“ blendet alle aus.`)}
+          ${li('🎛️', `${ui('Alle')} zeigt alle Orte, ${ui('Keine')} blendet alle aus.`)}
+          ${li(ICO.funnel, `${ui('Filter')} öffnet ein Menü zum Ankreuzen: <b>Besucht</b>, <b>Merkliste</b>, <b>Favoriten</b> – mehrere gleichzeitig, z.&nbsp;B. Favoriten + Besucht zeigt beides. Dazu Kategorie, Schwierigkeit, Zustand, Begleitung, mit Gefahrenhinweis, mit Fotos, mit Notizen.`)}
+          ${li('🔢', 'Filter gelten für <b>Karte und Liste</b>. Die Anzahl „x von y“ zeigt, wie viele Orte gerade passen.')}
           ${li('🔎', `Das Feld ${ui('Orte durchsuchen…')} durchsucht die Liste nach Name und Kategorie.`)}
-          ${li('👆', 'Ein Klick auf einen Eintrag öffnet seine Details.')}
         </ul>`,
     },
     {
@@ -274,23 +364,49 @@
       title: 'Details, Fotos & Bearbeiten',
       html: () => `
         <p>Klick auf einen Ort in der Karte oder in der Liste: Die Karte fliegt hin, seine Stecknadel wird <b>rot</b>
-        und rechts öffnet sich die Detailansicht.</p>
+        und die Detailansicht öffnet sich.</p>
         <ul class="lpt-list">
-          ${li('📋', 'Du siehst Koordinaten, Schwierigkeit, Zustand, Datum, Gefahren und Notizen.')}
+          ${li('📋', 'Du siehst Koordinaten, Schwierigkeit, Zustand, Datum, Gefahren, Begleitung und Notizen.')}
           ${li('🖼️', 'Klick auf ein Foto zeigt es groß. Noch ein Klick oder Esc schließt es wieder.')}
+          ${li('🧭', `${ui('Route hierher planen')} öffnet den Routenplaner mit diesem Ort.`)}
           ${li('✏️', `${ui('Bearbeiten')} öffnet das Formular mit allen Angaben.`)}
           ${li('🗑️', `${ui('Löschen')} löscht den Ort – erst nach einer Sicherheitsfrage. Gelöscht ist dann wirklich weg.`)}
         </ul>`,
     },
     {
       key: 'Routenplaner', ill: 'route',
-      title: 'Hinkommen mit dem Routenplaner',
+      title: 'Touren planen mit dem Routenplaner',
       html: () => `
-        <p>Ganz unten in der Detailansicht eines Ortes findest du den <b>Routenplaner</b>.</p>
+        <p>Den Routenplaner öffnest du oben mit ${ui('Route')} – oder im Detail eines Ortes mit ${ui('Route hierher planen')}.</p>
         <ul class="lpt-list">
-          ${li('✍️', `Startpunkt eintippen, z. B. eine Stadt oder Adresse – dann ${ui('Los')} oder Enter.`)}
-          ${li('⏱️', 'Du bekommst die ungefähre <b>Fahrzeit</b> und <b>Entfernung</b> mit dem Auto.')}
-          ${li('↗️', `${ui('In Google Maps öffnen ↗')} startet dieselbe Route in Google Maps – praktisch zum Navigieren unterwegs.`)}
+          ${li('✍️', '<b>Start</b>, bis zu 9 <b>Zwischenstopps</b> und <b>Ziel</b> eintragen – jeweils eine Stadt oder Adresse, Koordinaten oder einer deiner Orte.')}
+          ${li('⏱️', 'Du bekommst die ungefähre <b>Fahrzeit</b> und <b>Strecke</b> mit dem Auto.')}
+          ${li('〰️', 'Die Route wird als <b>Linie auf der Karte</b> gezeigt.')}
+          ${li('↗️', 'Ein Klick öffnet die Route mit <b>allen Stopps in Google Maps</b> – praktisch zum Navigieren unterwegs.')}
+        </ul>`,
+    },
+    {
+      key: 'Clans', ill: 'clans',
+      title: 'Clans – gemeinsam auf Tour',
+      html: () => `
+        <p>Mit Freunden unterwegs? Gründet einen <b>Clan</b>. Den Knopf ${ui('Clans')} siehst du oben, sobald du angemeldet bist.</p>
+        <ul class="lpt-list">
+          ${li('➕', 'Clan gründen und Freunde per <b>Benutzername</b> oder <b>Einladungslink</b> einladen.')}
+          ${li('👑', 'Es gibt drei Rollen: <b>Anführer</b>, <b>Vize-Anführer</b> und <b>Mitglied</b>.')}
+          ${li('📋', 'Zwei gemeinsame Listen: <b>„Gemeinsam besucht“</b> und <b>„Wollen wir hin“</b>.')}
+          ${li('💬', 'Im <b>Clan-Chat</b> (in Echtzeit) teilt ihr Orte und startet Umfragen <b>„Sollen wir dort hin?“</b>. Alle stimmen ab – der Anführer oder Vize entscheidet, ob der Ort auf die gemeinsame Liste kommt.')}
+          ${li('🗺️', 'Clan-Orte kannst du auf deiner Karte einblenden.')}
+        </ul>`,
+    },
+    {
+      key: 'Hell & Dunkel', ill: 'theme',
+      title: 'Hell oder dunkel – wie du magst',
+      html: () => `
+        <p>Standard ist der dunkle Modus. Mit dem Knopf <b>Sonne/Mond</b> oben – in der Lobby und auf der Karte –
+        schaltest du auf hell um und wieder zurück.</p>
+        <ul class="lpt-list">
+          ${li('💾', 'Deine Wahl wird gemerkt – beim nächsten Besuch in diesem Browser ist sie schon eingestellt.')}
+          ${li('☀️', 'Tipp: Draußen bei Sonne ist hell oft besser lesbar, abends ist dunkel angenehmer für die Augen.')}
         </ul>`,
     },
     {
@@ -299,11 +415,11 @@
       html: () => `
         <p>Lostplaces sind spannend, aber nicht ungefährlich. Bitte halte dich an diese Regeln:</p>
         <ul class="lpt-list lpt-rules">
-          ${li('🚫', 'Betreten ist oft <b>verboten</b>. Achte auf Schilder und frag im Zweifel den Eigentümer.')}
+          ${li('🚫', 'Betreten ist oft <b>verboten</b> (Hausfriedensbruch). Nur wenn du dir <b>absolut sicher</b> bist, dass der Ort aufgegeben und der Natur überlassen wurde – frei zugänglich, nicht umzäunt oder verschlossen, keine Verbotsschilder –, stört es den Besitzer meist nicht. Im Zweifel: draußen bleiben oder den Eigentümer fragen.')}
           ${li('🤲', 'Nichts mitnehmen, nichts zerstören, nichts beschmieren. Nur Fotos machen.')}
           ${li('👥', '<b>Nie allein</b> gehen und jemandem sagen, wo du bist. Handy laden, Taschenlampe mitnehmen.')}
           ${li('⚠️', 'Auf Gefahren achten: morsche Böden, Einsturzgefahr, Glasscherben, Schimmel. Feste Schuhe tragen.')}
-          ${li('🤫', 'Standorte <b>nicht öffentlich teilen</b> – so bleiben die Orte geschützt.')}
+          ${li('🤫', 'Standorte <b>nicht öffentlich teilen</b> – nur mit Leuten, denen du vertraust, z.&nbsp;B. in deinem Clan.')}
         </ul>`,
     },
     {
@@ -333,6 +449,7 @@
       },
     },
   ];
+
 
   // ════════════════════ ZUSTAND ════════════════════
   const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };

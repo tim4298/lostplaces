@@ -11,9 +11,41 @@
   const hero = landing.querySelector('.lp-hero');
   const topbar = document.getElementById('lpTopbar');
   let heroMap = null;
+  let heroTiles = null;
   let heroBounds = null;
   let ticking = false;     // für die Scroll-Leiste
   let resizeTimer = null;
+
+  // ── Hell/Dunkel ──
+  const TILE_URLS = {
+    dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    light: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  };
+  function currentTheme() {
+    const t = (typeof window.getTheme === 'function' && window.getTheme()) || document.documentElement.dataset.theme;
+    return t === 'light' ? 'light' : 'dark';
+  }
+  function tileUrl(theme) { return TILE_URLS[theme] || TILE_URLS.dark; }
+  function makeTiles(theme) {
+    return L.tileLayer(tileUrl(theme), {
+      maxZoom: 16,
+      attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community',
+    });
+  }
+  function applyTheme(theme) {
+    if (!heroMap || !heroTiles) return; // Karte noch nicht gebaut → nimmt beim Bauen das aktuelle Thema
+    const t = theme === 'light' ? 'light' : 'dark';
+    if (heroTiles._url === tileUrl(t)) return;
+    // Nicht setUrl() benutzen: Leaflet rechnet beim Neuzeichnen dann mit krummer Zoomstufe
+    // (zoomSnap: 0) und baut ungültige Kachel-Adressen. Darum Ebene austauschen.
+    const old = heroTiles;
+    heroTiles = makeTiles(t).addTo(heroMap);
+    heroTiles.once('load', () => { if (heroMap.hasLayer(old)) heroMap.removeLayer(old); });
+    setTimeout(() => { if (heroMap.hasLayer(old)) heroMap.removeLayer(old); }, 4000); // falls 'load' ausbleibt
+  }
+  window.addEventListener('lp:theme', e => {
+    applyTheme(e.detail && e.detail.theme ? e.detail.theme : currentTheme());
+  });
 
   // ── Hero-Karte ──
   // Wird erst gebaut, wenn die Lobby wirklich sichtbar ist (sonst hat der Container Größe 0).
@@ -39,12 +71,10 @@
       inertia: false,
     });
 
-    // Dunkle Grundkarte von Esri (gleicher Anbieter wie das Satellitenbild der App).
+    // Grundkarte von Esri (gleicher Anbieter wie das Satellitenbild der App):
+    // dunkel = World Dark Gray Base, hell = World Light Gray Base (folgt dem Hell/Dunkel-Modus).
     // Hinweis: CARTO dark_all liefert inzwischen nur noch Kacheln mit "API KEY REQUIRED".
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 16,
-      attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community',
-    }).addTo(heroMap);
+    heroTiles = makeTiles(currentTheme()).addTo(heroMap);
 
     const demo = (typeof DEMO_PLACES !== 'undefined' && Array.isArray(DEMO_PLACES)) ? DEMO_PLACES : [];
     const pts = demo.map(p => [p.lat, p.lng]);
@@ -65,8 +95,9 @@
     const b = demo.find(p => p.id === 'demo_9');
     if (a && b) {
       const mid = [(a.lat + b.lat) / 2 + 0.35, (a.lng + b.lng) / 2];
+      // Farbe kommt aus dem CSS (.lp-hero-route → var(--lp-gold))
       L.polyline([[a.lat, a.lng], mid, [b.lat, b.lng]], {
-        color: '#c8a96e', weight: 2, opacity: 0.55, interactive: false, smoothFactor: 1, className: 'lp-hero-route',
+        weight: 2, opacity: 0.55, interactive: false, smoothFactor: 1, className: 'lp-hero-route',
       }).addTo(heroMap);
     }
 
@@ -91,7 +122,7 @@
     landing.classList.remove('lp-paused');
     // showView() hat #landing schon eingeblendet → Größe ist jetzt messbar
     if (!heroMap) initHeroMap();
-    else fitHero();
+    else { applyTheme(currentTheme()); fitHero(); }
     updateTopbar();
   }
   function onHide() {

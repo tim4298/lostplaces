@@ -1,0 +1,268 @@
+/* ═════════════════════════════════════════════════════════════
+   HELL-MODUS  (css/theme-light.css – wird als LETZTE CSS-Datei geladen)
+   Aktiv, wenn <html data-theme="light"> gesetzt ist (js/theme.js).
+   Standard bleibt dunkel: ohne data-theme ändert diese Datei fast nichts
+   (nur Größe der Hell/Dunkel-Knöpfe und der weiche Übergang).
+
+   Aufbau:
+   1. Variablen (base.css, landing.css, tutorial.css)
+   2. Überschreibungen für fest eingebaute Farben, sortiert nach Datei
+   Kartenkacheln (.leaflet-tile, .tiles-dark, Lobby-Tile-Filter) werden hier
+   absichtlich NICHT angefasst – das machen Karten- und Lobby-Agent über 'lp:theme'.
+   ═════════════════════════════════════════════════════════════ */
+
+/* ── Hell/Dunkel-Knöpfe (beide Modi) ── */
+.btn-theme .ic { font-size: 17px; }
+.app-header .btn-theme { width: 38px; padding: 0; }
+.lp-btn.btn-theme { width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
+@media (max-width: 480px) {
+  .app-header .btn-theme { width: 36px; height: 36px; }
+}
+
+/* ── Weicher Übergang beim Umschalten (Klasse setzt theme.js nur kurz,
+      bei "Bewegung reduzieren" gar nicht) ── */
+html.lp-theme-anim, html.lp-theme-anim *, html.lp-theme-anim *::before, html.lp-theme-anim *::after {
+  transition: background-color .35s ease, color .35s ease, border-color .35s ease,
+              fill .35s ease, stroke .35s ease, box-shadow .35s ease !important;
+}
+html.lp-theme-anim .leaflet-tile, html.lp-theme-anim .leaflet-marker-icon,
+html.lp-theme-anim .leaflet-zoom-animated { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.lp-theme-anim, html.lp-theme-anim * { transition: none !important; }
+}
+
+/* ═════════ 1. VARIABLEN ═════════ */
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --bg:      #f3eee5;   /* warmes Papier */
+  --surface: #fbf8f2;   /* Karten, Panels */
+  --panel:   #f0eadf;
+  --border:  #ddd4c4;
+  --accent:  #806026;   /* Gold, dunkler für Lesbarkeit auf hellem Grund */
+  --accent2: #e05c3a;   /* Rot bleibt */
+  --text:    #1e1a15;
+  --muted:   #6b6255;
+  --danger:  #b23e1e;   /* dunkleres Rot für kleine Warn-Texte */
+  --green:   #4e9a68;
+  --blue:    #3f7cab;
+  --gold:    #a8843f;
+
+  --surface-2:     #ebe4d6;
+  --border-strong: #c8bca8;
+  --text-2:        #4a4239;
+  --accent-hover:  #664b1a;
+  --accent-ink:    #fffaf0;   /* Text auf Gold */
+  --accent-soft:   rgba(128,96,38,0.10);
+  --accent-line:   rgba(128,96,38,0.38);
+  --danger-soft:   rgba(178,62,30,0.08);
+  --danger-line:   rgba(178,62,30,0.34);
+  --green-soft:    rgba(78,154,104,0.13);
+  --green-line:    rgba(78,154,104,0.45);
+  --blue-soft:     rgba(63,124,171,0.12);
+  --blue-line:     rgba(63,124,171,0.42);
+  --glass:         rgba(251,248,242,0.9);
+
+  --shadow-sm: 0 1px 2px rgba(60,45,20,0.10);
+  --shadow-md: 0 6px 18px rgba(60,45,20,0.12), 0 1px 3px rgba(60,45,20,0.08);
+  --shadow-lg: 0 24px 60px rgba(60,45,20,0.18), 0 4px 14px rgba(60,45,20,0.08);
+  --ring:      0 0 0 3px rgba(128,96,38,0.28);
+}
+
+/* Lobby: landing.css hat eigene Hell-Variablen (html[data-theme="light"] { --lp-… }).
+   Hier nur angleichen, wo der Kontrast sonst nicht reicht:
+   - Schrift auf Gold-Knöpfen hell, weil --accent im Hell-Modus dunkles Gold ist
+   - Gold-Text = --accent (≥ 4,5:1 auf allen hellen Flächen) */
+html[data-theme="light"] {
+  --lp-on-gold: var(--accent-ink);
+  --lp-gold-hover: var(--accent-hover);
+  --lp-gold-text: var(--accent);
+}
+
+/* Tutorial-Variablen */
+html[data-theme="light"] .lpt-root {
+  --lpt-stage-bg: color-mix(in srgb, var(--accent) 6%, var(--bg));
+  --lpt-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+  --lpt-line: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* ═════════ 2a. base.css ═════════ */
+html[data-theme="light"] ::selection { background: rgba(128,96,38,0.25); color: var(--text); }
+html[data-theme="light"] .btn-primary { box-shadow: 0 1px 0 rgba(255,255,255,0.18) inset, 0 4px 14px rgba(128,96,38,0.22); }
+html[data-theme="light"] .btn-primary:hover:not(:disabled) { box-shadow: 0 1px 0 rgba(255,255,255,0.2) inset, 0 6px 18px rgba(128,96,38,0.3); }
+html[data-theme="light"] .btn-secondary:hover:not(:disabled) { background: #e5ddcd; }
+html[data-theme="light"] .btn-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); }
+html[data-theme="light"] .chip-green { color: #2c6b43; }
+html[data-theme="light"] .chip-blue  { color: #285b82; }
+html[data-theme="light"] .chip-red   { color: var(--danger); }
+html[data-theme="light"] #loadingOverlay { background: radial-gradient(ellipse at 50% 40%, #fbf6ec 0%, var(--bg) 60%); }
+html[data-theme="light"] .loading-spinner { border-color: rgba(128,96,38,0.18); border-top-color: var(--accent); box-shadow: none; }
+
+/* ═════════ 2b. auth.css (Login-Fenster) ═════════ */
+html[data-theme="light"] #authScreen { background: rgba(236,229,216,0.7); }
+html[data-theme="light"] .auth-box {
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(128,96,38,0.09) 0%, rgba(128,96,38,0) 60%),
+    var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+html[data-theme="light"] .auth-mark { background: linear-gradient(145deg, rgba(128,96,38,0.16), rgba(128,96,38,0.04)); box-shadow: 0 8px 24px rgba(128,96,38,0.12); }
+html[data-theme="light"] .auth-logo { text-shadow: none; }
+html[data-theme="light"] .auth-info { color: #5c4518; }
+html[data-theme="light"] .auth-tab.active { background: var(--surface); }
+html[data-theme="light"] .auth-input { background: #fffdf9; }
+html[data-theme="light"] .auth-input:focus { background: #fff; }
+html[data-theme="light"] .auth-input::placeholder { color: #766d5f; }
+html[data-theme="light"] .auth-error { color: var(--danger); }
+
+/* ═════════ 2c. app.css (Karten-App) ═════════ */
+/* Header */
+html[data-theme="light"] .app-header {
+  background: linear-gradient(180deg, #fdfaf4 0%, #f8f3ea 100%);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.6), 0 6px 20px rgba(60,45,20,0.08);
+}
+html[data-theme="light"] .logo { text-shadow: none; }
+html[data-theme="light"] .city-search-input,
+html[data-theme="light"] .search-box,
+html[data-theme="light"] .route-input,
+html[data-theme="light"] .form-input,
+html[data-theme="light"] .form-textarea,
+html[data-theme="light"] .form-select { background-color: #fffdf9; }
+html[data-theme="light"] .city-search-input::placeholder,
+html[data-theme="light"] .search-box::placeholder,
+html[data-theme="light"] .route-input::placeholder,
+html[data-theme="light"] .form-input::placeholder,
+html[data-theme="light"] .form-textarea::placeholder { color: #766d5f; }
+html[data-theme="light"] .map-switch-btn.active,
+html[data-theme="light"] .coord-tab.active { background: var(--surface); }
+html[data-theme="light"] .user-avatar { background: linear-gradient(145deg, rgba(128,96,38,0.24), rgba(128,96,38,0.08)); }
+html[data-theme="light"] .preview-banner {
+  background: linear-gradient(90deg, rgba(128,96,38,0.05), rgba(128,96,38,0.11), rgba(128,96,38,0.05));
+  border-bottom-color: rgba(128,96,38,0.22);
+  color: var(--text-2);
+}
+
+/* Seitenleiste / Liste */
+html[data-theme="light"] .filter-btn.active-green { color: #2c6b43; }
+html[data-theme="light"] .filter-btn.active-blue  { color: #285b82; }
+html[data-theme="light"] .list-section-title { background: linear-gradient(var(--surface) 80%, rgba(251,248,242,0)); }
+html[data-theme="light"] .place-item:hover { background: var(--panel); }
+html[data-theme="light"] .place-thumb-emoji { filter: drop-shadow(0 1px 2px rgba(60,45,20,0.25)); }
+html[data-theme="light"] .status-visited  .place-thumb { background: linear-gradient(145deg, rgba(78,154,104,0.2), rgba(78,154,104,0.05)); }
+html[data-theme="light"] .status-wishlist .place-thumb { background: linear-gradient(145deg, rgba(63,124,171,0.2), rgba(63,124,171,0.05)); }
+html[data-theme="light"] .place-item-warn { color: var(--danger); }
+@media (max-width: 768px) {
+  html[data-theme="light"] .sidebar.open { box-shadow: 0 0 0 100vmax rgba(40,30,15,0.32), var(--shadow-lg); }
+}
+
+/* Karte: Hintergrund beim Laden, Bedienelemente (Kacheln selbst nicht!) */
+html[data-theme="light"] #map,
+html[data-theme="light"] .leaflet-container { background: #e9e3d7; }
+html[data-theme="light"] .leaflet-bar a:hover { background: var(--surface-2) !important; }
+html[data-theme="light"] .leaflet-bar a.leaflet-disabled { color: #b3a996 !important; }
+html[data-theme="light"] .leaflet-control-attribution { background: rgba(251,248,242,0.85) !important; color: var(--muted) !important; }
+html[data-theme="light"] .leaflet-control-attribution a { color: var(--text-2) !important; }
+
+/* Tooltip über den Markern */
+html[data-theme="light"] .leaflet-tooltip.lp-tooltip { background: rgba(251,248,242,0.97); }
+html[data-theme="light"] .leaflet-tooltip-top.lp-tooltip::before { border-top-color: rgba(251,248,242,0.97); }
+
+/* Leaflet-Popups (Standard-Leaflet ist weiß – an Papierton anpassen) */
+html[data-theme="light"] .leaflet-popup-content-wrapper,
+html[data-theme="light"] .leaflet-popup-tip { background: var(--surface); color: var(--text); box-shadow: var(--shadow-md); }
+
+/* Stecknadeln */
+html[data-theme="light"] .map-pin-head { box-shadow: 0 5px 12px rgba(40,30,15,0.35); }
+html[data-theme="light"] .map-pin-emoji { background: #fffaf2; }
+html[data-theme="light"] .map-pin::after { background: rgba(40,30,15,0.35); }
+html[data-theme="light"] .map-pin-fav { border-color: #fffaf2; box-shadow: 0 2px 6px rgba(40,30,15,0.3); }
+html[data-theme="light"] .map-pin.is-active .map-pin-head { box-shadow: 0 0 0 4px rgba(224,92,58,0.3), 0 8px 20px rgba(40,30,15,0.4); }
+
+/* Gruppen (Cluster) */
+html[data-theme="light"] .cluster-icon { background: rgba(128,96,38,0.2); box-shadow: 0 0 0 1px rgba(128,96,38,0.4); }
+html[data-theme="light"] .cluster-icon span { border-color: #fffaf2; box-shadow: 0 4px 12px rgba(40,30,15,0.3); }
+
+/* Detail-Panel */
+html[data-theme="light"] .detail-hero::after {
+  background: linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0) 30%, rgba(251,248,242,0) 55%, var(--surface) 100%);
+}
+html[data-theme="light"] .detail-hero.is-empty {
+  background:
+    repeating-linear-gradient(135deg, rgba(60,45,20,0.035) 0 12px, transparent 12px 24px),
+    radial-gradient(circle at 50% 45%, rgba(78,154,104,0.22), rgba(240,234,223,0) 65%),
+    var(--panel);
+}
+html[data-theme="light"] .detail-hero.is-empty.status-wishlist {
+  background:
+    repeating-linear-gradient(135deg, rgba(60,45,20,0.035) 0 12px, transparent 12px 24px),
+    radial-gradient(circle at 50% 45%, rgba(63,124,171,0.22), rgba(240,234,223,0) 65%),
+    var(--panel);
+}
+/* Ohne Foto: Schließen-Knopf hell statt dunkles Glas */
+html[data-theme="light"] .detail-panel:has(.detail-hero.is-empty) .detail-header .btn-close {
+  background: rgba(251,248,242,0.85); border-color: var(--border-strong); color: var(--text);
+}
+html[data-theme="light"] .detail-hero-emoji { filter: drop-shadow(0 6px 12px rgba(40,30,15,0.25)); }
+html[data-theme="light"] .detail-danger-text { color: #7d2a14; }
+html[data-theme="light"] .route-section { background: linear-gradient(180deg, var(--panel), rgba(240,234,223,0.5)); }
+html[data-theme="light"] .route-error { color: var(--danger); }
+html[data-theme="light"] .spinner-sm { border-color: rgba(128,96,38,0.2); border-top-color: var(--accent); }
+
+/* Formular */
+html[data-theme="light"] .modal-backdrop { background: rgba(40,30,15,0.38); }
+html[data-theme="light"] .modal-head { background: radial-gradient(100% 140% at 0% 0%, rgba(128,96,38,0.08), rgba(128,96,38,0) 60%); }
+html[data-theme="light"] .form-input[type="date"] { color-scheme: light; }
+html[data-theme="light"] .diff-btn.active:nth-child(1) { background: #c8a96e; color: #1a1208; }
+html[data-theme="light"] .status-btn.active-visited  { color: #2c6b43; }
+html[data-theme="light"] .status-btn.active-wishlist { color: #285b82; }
+html[data-theme="light"] .photo-upload-area:hover,
+html[data-theme="light"] .photo-upload-area:focus-within { background: rgba(128,96,38,0.05); }
+html[data-theme="light"] .photo-remove { background: #4a4239; border-color: var(--surface); }
+html[data-theme="light"] .modal-footer { background: rgba(60,45,20,0.035); }
+
+/* Hinweise auf der Karte */
+html[data-theme="light"] .pick-overlay { background: rgba(251,248,242,0.95); box-shadow: var(--shadow-lg), 0 0 0 4px rgba(224,92,58,0.12); }
+/* Lightbox (Foto groß) bleibt bewusst dunkel – Fotos wirken auf dunklem Grund besser */
+
+/* ═════════ 2d. landing.css (Lobby) ═════════
+   Farben kommen dort aus eigenen Variablen (siehe oben). Nur noch: */
+html[data-theme="light"] .lp-tag-green { color: #2c6b43; }  /* var(--green) als kleine Schrift zu blass */
+
+/* ═════════ 2e. tutorial.css ═════════ */
+html[data-theme="light"] .lpt-backdrop { background: rgba(236,229,216,0.72); }
+html[data-theme="light"] .lpt-dialog { box-shadow: 0 30px 80px rgba(60,45,20,0.22), 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent); }
+html[data-theme="light"] .lpt-text b { color: var(--text); }
+html[data-theme="light"] .lpt-btn-primary,
+html[data-theme="light"] .lpt-btn-primary:hover { color: var(--accent-ink); }
+html[data-theme="light"] .lpt-btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+html[data-theme="light"] .lpt-btn-red:hover { background: #c94d2d; }
+/* Illustrationen */
+html[data-theme="light"] .lpt-ill .lpt-mock { box-shadow: 0 16px 36px rgba(60,45,20,0.18); }
+html[data-theme="light"] .lpt-ill .lpt-chip.on,
+html[data-theme="light"] .lpt-ill .lpt-mbtn,
+html[data-theme="light"] .lpt-ill-form .lpt-diff.on,
+html[data-theme="light"] .lpt-ill .lpt-cluster { color: var(--accent-ink); }
+html[data-theme="light"] .lpt-ill .lpt-pin-head { box-shadow: 0 4px 10px rgba(40,30,15,0.3); }
+html[data-theme="light"] .lpt-ill .lpt-pin.h .lpt-pin-head { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent2) 30%, transparent), 0 6px 14px rgba(40,30,15,0.35); }
+html[data-theme="light"] .lpt-ill .lpt-pin-head > span { background: #fffaf2; }
+html[data-theme="light"] .lpt-ill .lpt-cluster { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent), 0 4px 12px rgba(40,30,15,0.25); }
+html[data-theme="light"] .lpt-ill-map .lpt-mapbox,
+html[data-theme="light"] .lpt-ill-route .lpt-mapbox { background: var(--panel); box-shadow: 0 16px 36px rgba(60,45,20,0.18); }
+html[data-theme="light"] .lpt-ill-account .lpt-acc { box-shadow: 0 10px 24px rgba(60,45,20,0.18); }
+html[data-theme="light"] .lpt-ill-safety .lpt-tile { box-shadow: 0 10px 24px rgba(60,45,20,0.12); }
+html[data-theme="light"] .lpt-ill-detail .lpt-light { box-shadow: 0 14px 30px rgba(60,45,20,0.3); }
+/* Die Mini-Fotos (.lpt-ph, .lpt-light) bleiben dunkel – sie stellen Fotos dar. */
+
+/* Rot (#e05c3a) ist auf hellem Grund für kleine Schrift zu schwach (3,4:1) –
+   kleine rote Texte nutzen im Hell-Modus das dunklere --danger */
+html[data-theme="light"] .lpt-kicker,
+html[data-theme="light"] .lpt-ill-safety .lpt-tile.warn em,
+html[data-theme="light"] .lpt-ill-detail .lpt-danger,
+html[data-theme="light"] .lpt-ill-detail .lpt-del,
+html[data-theme="light"] .btn-pick-location.picking { color: var(--danger); }
+
+/* ═════════ 2f. Neue Dateien anderer Teile ═════════
+   filters.css, maplayers.css und route.css haben eigene Hell-Variablen.
+   Nur noch die fest eingebauten schwarzen Schatten der Kartenmarker weicher: */
+html[data-theme="light"] .ps-target { box-shadow: 0 2px 8px rgba(40,30,15,0.28); }
+html[data-theme="light"] .rp-marker { box-shadow: 0 3px 10px rgba(40,30,15,0.3); }

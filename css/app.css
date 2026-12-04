@@ -26,7 +26,7 @@
 .header-controls { display: flex; align-items: center; gap: 10px; flex: 1; justify-content: center; min-width: 0; }
 
 /* Stadtsuche */
-.city-search-wrap { position: relative; width: 340px; min-width: 0; }
+.city-search-wrap { position: relative; width: 340px; min-width: 180px; }
 .city-search-ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--muted); pointer-events: none; transition: color var(--t-fast); }
 .city-search-wrap:focus-within .city-search-ic { color: var(--accent); }
 .city-search-input {
@@ -428,7 +428,7 @@ button.detail-hero:hover img { transform: scale(1.03); }
 .stat { min-width: 0; padding: 10px 11px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); }
 .stat-label { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; white-space: nowrap; }
 .stat-label .ic { display: none; }
-.stat-value { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-value { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--text); overflow-wrap: anywhere; } /* darf umbrechen ("Stark verfallen") */
 .stat-value.is-empty { color: var(--muted); font-weight: 500; }
 
 .detail-section-title { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin: 20px 0 8px; }
@@ -448,6 +448,16 @@ button.detail-hero:hover img { transform: scale(1.03); }
 
 .detail-actions { display: flex; gap: 8px; margin-top: 18px; }
 .detail-actions .btn-edit { flex: 1; }
+.btn-route-here { margin-top: 10px; height: 42px; }
+
+/* Begleitung im Detail-Panel */
+.detail-company {
+  display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md);
+  font-size: 13.5px; color: var(--text-2); overflow-wrap: anywhere;
+}
+.detail-company .ic { font-size: 16px; color: var(--accent); }
+.detail-company b { color: var(--text); font-weight: 600; }
 
 /* ── ROUTENPLANER ── */
 .route-section {
@@ -594,25 +604,18 @@ button.detail-hero:hover img { transform: scale(1.03); }
 .status-btn.active-visited  { background: var(--green-soft); border-color: var(--green); color: #9ad8ae; box-shadow: 0 0 0 1px var(--green) inset; }
 .status-btn.active-wishlist { background: var(--blue-soft);  border-color: var(--blue);  color: #a2cbea; box-shadow: 0 0 0 1px var(--blue) inset; }
 
-.coord-method-tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 12px;
-  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md);
-}
-.coord-tab {
-  height: 34px; border: none; border-radius: var(--r-sm); background: transparent;
-  color: var(--muted); font-size: 13px; font-weight: 600; transition: all var(--t-fast);
-}
-.coord-tab:hover { color: var(--text); }
-.coord-tab.active { background: var(--surface-2); color: var(--accent); box-shadow: 0 0 0 1px var(--border-strong) inset, var(--shadow-sm); }
-.coord-panel { display: none; }
-.coord-panel.active { display: block; animation: fadeIn 0.2s ease; }
-.coord-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.coord-row .form-group { margin-bottom: 0; }
+/* Standort: ein Koordinatenfeld + Knopf "Auf Karte auswählen" */
+.coord-input-row { display: flex; gap: 8px; }
+.coord-input-row .form-input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.form-input.is-invalid { border-color: var(--danger-line); }
+.coord-hint { min-height: 18px; margin-top: 6px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.coord-hint.is-ok  { color: var(--green); font-weight: 600; }
+.coord-hint.is-bad { color: var(--danger); font-weight: 600; }
 
 .btn-pick-location {
-  width: 100%; height: 50px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  flex-shrink: 0; height: 42px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 8px;
   background: var(--bg); border: 1.5px dashed var(--border-strong); border-radius: var(--r-md);
-  color: var(--text-2); font-size: 14px; font-weight: 600; transition: all var(--t-fast);
+  color: var(--text-2); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: all var(--t-fast);
 }
 .btn-pick-location::before {
   content: ''; width: 18px; height: 18px; flex-shrink: 0; background: currentColor;
@@ -620,8 +623,50 @@ button.detail-hero:hover img { transform: scale(1.03); }
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z'/%3E%3Ccircle cx='12' cy='9.5' r='2.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .btn-pick-location:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-.btn-pick-location.picking { border-color: var(--accent2); color: var(--accent2); background: var(--danger-soft); }
-.pick-hint { margin-top: 8px; font-size: 12.5px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+/* Während "Auf Karte auswählen": Formular komplett unsichtbar, Klicks gehen auf die Karte */
+.modal-backdrop.is-picking { visibility: hidden; opacity: 0; pointer-events: none; animation: none; }
+
+/* Begleitung */
+.status-btn.active-company { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.companion-group { position: relative; margin-top: 12px; }
+.companion-group[hidden] { display: none; }
+.chip-input {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-height: 42px; padding: 5px 8px; cursor: text;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+.chip-input:hover { border-color: var(--border-strong); }
+.chip-input:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
+.chip-input-list { display: contents; }
+.chip-input-field { flex: 1; min-width: 120px; height: 30px; border: none; outline: none; background: transparent; color: var(--text); font-size: 14px; }
+.chip-input-field::placeholder { color: var(--muted); }
+.person-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 10px;
+  border-radius: var(--r-pill); background: var(--accent-soft); border: 1px solid var(--accent-line);
+  color: var(--accent); font-size: 13px; font-weight: 600;
+}
+.person-chip button {
+  width: 20px; height: 20px; border-radius: 50%; border: none; background: transparent; color: inherit;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 12px;
+}
+.person-chip button:hover { background: var(--accent); color: var(--accent-ink); }
+.companion-suggest {
+  display: none; position: absolute; left: 0; right: 0; z-index: 5; margin-top: 4px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+  max-height: 220px; overflow-y: auto;
+}
+.companion-suggest.open { display: block; }
+.companion-option {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; text-align: left;
+  background: transparent; border: none; border-radius: var(--r-sm); color: var(--text); font-size: 13.5px;
+}
+.companion-option .ic { color: var(--muted); }
+.companion-option:hover, .companion-option.is-active { background: var(--surface-2); color: var(--accent); }
+.form-hint { margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+/* Clan-Bereich am Formular-Ende (Inhalt aus js/clans.js) */
+#clanShareSlot:empty { display: none; }
 
 .photo-upload-area {
   position: relative; padding: 22px 16px; text-align: center; cursor: pointer;
@@ -708,24 +753,43 @@ button.detail-hero:hover img { transform: scale(1.03); }
 }
 .lightbox-close:hover { background: rgba(255,255,255,0.18); }
 
-/* ═════════ BREITEN-ANPASSUNGEN ═════════ */
-@media (max-width: 1280px) {
-  .header-right .preview-badge { display: none; } /* Banner darunter sagt dasselbe */
-  .city-search-wrap { width: 280px; }
-}
-@media (max-width: 1100px) {
+/* ═════════ BREITEN-ANPASSUNGEN ═════════
+   Kopfleiste: Suche braucht mind. 180 px. Deshalb werden die Knöpfe stufenweise
+   zu reinen Icons (Route/Clans: route.css, clans.css), ab 1024 px zweizeilig. */
+@media (max-width: 1600px) {
   .btn-tutorial .btn-label, .btn-logout .btn-label {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
   .btn-tutorial, .btn-logout { width: 38px; padding: 0; }
-  .map-switch-btn .ic { display: none; }
-  .sidebar { width: 300px; }
 }
-@media (max-width: 960px) {
+@media (max-width: 1280px) {
+  .header-right .preview-badge { display: none; } /* Banner darunter sagt dasselbe */
+  .city-search-wrap { width: 280px; }
+  .map-switch-btn .ic { display: none; }
+}
+/* Einzeilig + eng: Benutzer-Badge nur als Avatar (Name steht im Tooltip) */
+@media (max-width: 1280px) and (min-width: 1025px) {
+  .user-badge { padding: 0 3px; gap: 0; }
+  .user-badge #headerUsername { display: none; }
+}
+@media (max-width: 1100px) {
   .btn-add .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .btn-add { width: 38px; padding: 0; }
   .btn-add .ic { font-size: 18px; }
+  .sidebar { width: 300px; }
+}
+/* Ab 1024 px zweizeilig: oben Logo + Knöpfe, darunter Suche + Kartenansicht */
+@media (max-width: 1024px) {
+  .app-header {
+    flex-wrap: wrap; height: auto; row-gap: 8px; column-gap: 12px;
+    padding: 8px var(--sp-4) 10px;
+  }
+  .logo { order: 1; }
+  .header-right { order: 2; }
+  .header-controls { order: 3; flex: 1 1 100%; justify-content: stretch; }
   .city-search-wrap { width: auto; flex: 1; }
+}
+@media (max-width: 960px) {
   #headerUsername { max-width: 90px; }
 }
 
@@ -739,7 +803,7 @@ button.detail-hero:hover img { transform: scale(1.03); }
   .logo { order: 1; font-size: 24px; letter-spacing: 3px; }
   .header-right { order: 2; gap: 6px; }
   .header-controls { order: 3; flex: 1 1 100%; gap: 8px; justify-content: stretch; }
-  .city-search-wrap { flex: 1; width: auto; }
+  .city-search-wrap { flex: 1; width: auto; min-width: 120px; }
   .map-switch-btn { padding: 0 10px; }
 
   /* Name + Abmelden wandern in die Seitenleiste */
@@ -793,8 +857,9 @@ button.detail-hero:hover img { transform: scale(1.03); }
   .map-hint { max-width: calc(100% - 24px); white-space: normal; text-align: center; }
   .pick-overlay { top: 10px; left: 12px; right: 12px; transform: none; max-width: none; padding-left: 14px; font-size: 13px; }
   .pick-text { flex: 1; }
-  /* Beim Standort-Wählen das Vollbild-Formular ganz ausblenden (JS setzt sonst nur 15 % Deckkraft) */
-  .modal-backdrop.open[style*="pointer-events: none"] { opacity: 0 !important; }
+  .coord-input-row { flex-direction: column; }
+  .coord-input-row .form-input { flex: none; }
+  .btn-pick-location { width: 100%; }
 }
 
 @media (max-width: 480px) {

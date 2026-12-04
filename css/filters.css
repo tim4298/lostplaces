@@ -1,0 +1,94 @@
+/* css/filters.css – Filter-Knopf + Dropdown in der Seitenleiste (Logik: js/app.js, Abschnitt FILTER) */
+
+:root {
+  --filter-scrim: rgba(0,0,0,0.5);       /* Abdunklung hinter dem Handy-Sheet */
+}
+html[data-theme="light"] {
+  --filter-scrim: rgba(20,18,15,0.28);
+}
+
+/* Knopf "Filter" mit Anzahl-Abzeichen */
+.filter-open-btn { margin-left: auto; }
+.filter-open-btn .ic { font-size: 13px; color: currentColor; }
+.filter-open-btn[aria-expanded="true"] { border-color: var(--accent-line); color: var(--text); background: var(--surface-2); }
+.filter-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px;
+  border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink);
+  font-size: 11px; font-weight: 700; line-height: 1;
+}
+.filter-badge[hidden] { display: none; }
+
+/* Dropdown (Desktop): hängt unter der Filterzeile und liegt über der Liste */
+.sidebar-header { position: relative; }
+.filter-panel {
+  position: absolute; z-index: 20; top: calc(100% - 6px); left: var(--sp-3); right: var(--sp-3);
+  display: flex; flex-direction: column; max-height: min(70vh, 620px);
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  animation: fpIn 0.18s var(--ease);
+}
+.filter-panel[hidden] { display: none; }
+@keyframes fpIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+.fp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 14px; }
+.fp-title { display: flex; align-items: center; gap: 8px; font-family: var(--font-head); font-size: 22px; letter-spacing: 1.5px; color: var(--text); line-height: 1; }
+.fp-title .ic { font-size: 16px; color: var(--accent); }
+.fp-close {
+  width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 14px;
+}
+.fp-close:hover { color: var(--text); border-color: var(--border-strong); }
+.fp-hint { padding: 6px 14px 10px; font-size: 12px; line-height: 1.4; color: var(--muted); border-bottom: 1px solid var(--border); }
+.fp-hint b { color: var(--text-2); font-weight: 600; }
+
+.fp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 8px; overscroll-behavior: contain; }
+.fp-group { border: none; padding: 12px 0 6px; min-width: 0; }
+.fp-legend {
+  float: left; /* hält die Überschrift im normalen Fluss (sonst großer Abstand im fieldset) */
+  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 0; margin-bottom: 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted);
+}
+.fp-legend-note { font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); opacity: 0.85; }
+.fp-chips { clear: both; display: flex; flex-wrap: wrap; gap: 6px; }
+.fp-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 11px; border-radius: var(--r-pill);
+  background: var(--bg); border: 1px solid var(--border); color: var(--text-2);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.fp-chip:hover { border-color: var(--border-strong); color: var(--text); }
+.fp-chip .ic { font-size: 13px; }
+.fp-chip .fp-emoji { font-size: 14px; line-height: 1; }
+.fp-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* Häkchen vor gewählten Chips */
+.fp-chip.on::before {
+  content: ''; width: 12px; height: 12px; flex-shrink: 0; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.fp-group.is-compact .fp-chip { min-width: 40px; justify-content: center; padding: 0 10px; }
+
+.fp-foot {
+  display: flex; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; border-top: 1px solid var(--border);
+}
+.fp-foot .btn-primary { flex: 1; max-width: 200px; }
+
+/* Handy: Dropdown wird zum Sheet am unteren Rand der Seitenleiste */
+@media (max-width: 768px) {
+  .sidebar-header { position: static; }
+  .filter-panel {
+    top: auto; left: 0; right: 0; bottom: 0; max-height: 82%;
+    border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: none;
+    box-shadow: 0 0 0 100vmax var(--filter-scrim), var(--shadow-lg);
+    animation: fpSheetIn 0.24s var(--ease);
+  }
+  .fp-head { padding-top: 16px; }
+  .fp-chip { height: 34px; padding: 0 13px; font-size: 13px; }
+  .fp-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .fp-foot .btn { height: 40px; }
+  .fp-foot .btn-primary { max-width: none; }
+}
+@keyframes fpSheetIn { from { transform: translateY(100%); } to { transform: none; } }

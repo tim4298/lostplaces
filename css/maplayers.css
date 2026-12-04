@@ -1,0 +1,140 @@
+/* ═════════ KARTENANSICHTEN (js/maplayers.js) ═════════
+   Karte / Satellit / 3D, Optionen-Menü (Sprache, Namen), 3D-Container.
+   Farben nur über Variablen; eigene Variablen unten für dunkel + hell. */
+
+:root {
+  --mapopt-panel-bg: var(--surface);
+  --mapopt-shadow:   var(--shadow-lg);
+  --map3d-bg:        #0e0e10;
+  --map3d-ctrl-bg:   rgba(18,18,20,0.88);
+  --map3d-ctrl-fg:   var(--text);
+  --map3d-ctrl-line: var(--border-strong);
+  --map-gl-bg:       #0e0e10;
+}
+html[data-theme="light"] {
+  --mapopt-panel-bg: var(--surface);
+  --mapopt-shadow:   0 18px 40px rgba(60,45,20,0.18), 0 2px 8px rgba(60,45,20,0.12);
+  --map3d-bg:        #dfe6ec;
+  --map3d-ctrl-bg:   rgba(251,248,242,0.94);
+  --map3d-ctrl-fg:   var(--text);
+  --map3d-ctrl-line: var(--border);
+  --map-gl-bg:       #f2efe9;
+}
+
+/* ── Hell/Dunkel bei den einfachen Ersatz-Kacheln (ohne WebGL) ──
+   app.css dunkelt .tiles-dark per Filter ab – im Hell-Modus soll die Karte hell sein. */
+html[data-theme="light"] .tiles-dark,
+html[data-theme="light"] .tiles-sat { filter: none; }
+html[data-theme="light"] #map,
+html[data-theme="light"] .leaflet-container { background: var(--map-gl-bg); }
+.leaflet-gl-layer { pointer-events: none; }
+
+/* ── Umschalter Karte / Satellit / 3D ── */
+.map-switcher { position: relative; }
+#btn3d { font-variant-numeric: tabular-nums; }
+
+/* ── Optionen-Knopf + Menü ── */
+.map-options { position: relative; flex-shrink: 0; }
+.map-opt-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; padding: 0;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md);
+  color: var(--muted); font-size: 17px;
+  transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast);
+}
+.map-opt-btn:hover, .map-opt-btn.active { color: var(--accent); border-color: var(--accent-line); }
+.map-opt-btn.active { background: var(--surface-2); }
+
+.map-opt-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 3000;
+  width: 264px; padding: 14px;
+  background: var(--mapopt-panel-bg); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+  box-shadow: var(--mapopt-shadow);
+  animation: fadeIn 0.15s ease;
+}
+.map-opt-panel[hidden] { display: none; }
+.map-opt-title {
+  margin-bottom: 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted);
+}
+.map-opt-seg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md);
+}
+.map-opt-seg button {
+  height: 30px; padding: 0 6px; border: none; border-radius: var(--r-sm);
+  background: transparent; color: var(--muted);
+  font-size: 12.5px; font-weight: 600; white-space: nowrap;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.map-opt-seg button:hover:not(:disabled) { color: var(--text); }
+.map-opt-seg button.active { background: var(--surface-2); color: var(--accent); box-shadow: 0 0 0 1px var(--border-strong) inset, var(--shadow-sm); }
+.map-opt-seg button:disabled { cursor: not-allowed; opacity: 0.5; }
+.map-opt-hint { margin: 6px 2px 0; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+.map-opt-note {
+  margin-top: 12px; padding: 8px 10px; border-radius: var(--r-sm);
+  background: var(--danger-soft); border: 1px solid var(--danger-line); color: var(--text-2); font-size: 12px;
+}
+
+/* Schalter "Namen anzeigen" */
+.map-opt-toggle {
+  display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px; font-weight: 600; color: var(--text); cursor: pointer; user-select: none;
+}
+.map-opt-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.map-opt-switch {
+  position: relative; flex-shrink: 0; width: 38px; height: 22px; border-radius: var(--r-pill);
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.map-opt-switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--muted); transition: transform var(--t-fast) var(--ease), background var(--t-fast);
+}
+.map-opt-toggle input:checked + .map-opt-switch { background: var(--accent-soft); border-color: var(--accent-line); }
+.map-opt-toggle input:checked + .map-opt-switch::after { transform: translateX(16px); background: var(--accent); }
+.map-opt-toggle input:focus-visible + .map-opt-switch { box-shadow: var(--ring); }
+.map-opt-toggle input:disabled + .map-opt-switch { opacity: 0.5; }
+
+/* ── 3D-Ansicht ── */
+#map3d { display: none; position: absolute; inset: 0; z-index: 450; background: var(--map3d-bg); }
+body.map-3d #map3d { display: block; }
+/* 2D-Karte bleibt in voller Größe darunter (damit Positionen stimmen), ist aber unsichtbar */
+body.map-3d #map { visibility: hidden; }
+/* Standort per Klick wählen geht auch in 3D */
+.map-area:has(#map.picking-location) #map3d .maplibregl-canvas { cursor: crosshair; }
+
+#map3d .lp3d-pin { cursor: pointer; }
+#map3d .lp3d-pin:hover .map-pin { transform: translateY(-2px) scale(1.06); }
+#map3d .lp3d-pin:hover .map-pin.is-active { transform: scale(1.22); }
+
+/* MapLibre-Bedienelemente im Stil der Leaflet-Zoomknöpfe */
+#map3d .maplibregl-ctrl-group {
+  background: var(--map3d-ctrl-bg); border: 1px solid var(--map3d-ctrl-line); border-radius: var(--r-md);
+  box-shadow: var(--shadow-md); overflow: hidden;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+#map3d .maplibregl-ctrl-group button { width: 36px; height: 36px; }
+#map3d .maplibregl-ctrl-group button + button { border-top: 1px solid var(--map3d-ctrl-line); }
+#map3d .maplibregl-ctrl-group button:hover { background-color: var(--surface-2); }
+html:not([data-theme="light"]) #map3d .maplibregl-ctrl-group .maplibregl-ctrl-icon { filter: invert(1) brightness(0.92); }
+#map3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 14px 14px 0; }
+#map3d .maplibregl-ctrl-bottom-right { transition: transform var(--t-med) var(--ease); }
+.app:has(.detail-panel.open) #map3d .maplibregl-ctrl-bottom-right { transform: translateX(-404px); }
+#map3d .maplibregl-ctrl-attrib {
+  background: var(--map3d-ctrl-bg); color: var(--muted); font-size: 10px;
+}
+#map3d .maplibregl-ctrl-attrib a { color: var(--text-2); }
+#map3d .maplibregl-ctrl-attrib.maplibregl-compact { min-height: 24px; }
+
+/* ── Breiten ── */
+@media (max-width: 768px) {
+  .app:has(.detail-panel.open) #map3d .maplibregl-ctrl-bottom-right { transform: none; }
+  #map3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl { margin: 0 10px 10px 0; }
+  .map-opt-panel { width: min(264px, calc(100vw - 24px)); }
+}
+@media (max-width: 480px) {
+  .map-opt-btn { width: 36px; height: 38px; font-size: 16px; }
+  .map-switch-btn { padding: 0 8px; }
+}

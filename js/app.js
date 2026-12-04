@@ -5,8 +5,9 @@
 const CATEGORY_ICONS = {
   'Fabrik':'🏭','Krankenhaus':'🏥','Schloss':'🏰','Hotel':'🏨',
   'Kirche':'⛪','Schule':'🏫','Militär':'🪖','Bahnhof':'🚉',
-  'Freizeitpark':'🎢','Sonstiges':'🏚'
+  'Freizeitpark':'🎢','Sonstiges':'🏗️'
 };
+const DEFAULT_CATEGORY_ICON = '🏗️';
 
 // ── UI-ICONS (nur Darstellung, Linien-Icons im Stil der Oberfläche) ──
 const ICON_PATHS = {
@@ -26,7 +27,10 @@ const ICON_PATHS = {
   bars:     '<path d="M4 20v-5M10 20V10M16 20V6M22 20V3"/>',
   search:   '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   plus:     '<path d="M12 5v14M5 12h14"/>',
-  x:        '<path d="M18 6 6 18M6 6l12 12"/>'
+  x:        '<path d="M18 6 6 18M6 6l12 12"/>',
+  filter:   '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/>',
+  user:     '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  users:    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/>'
 };
 function ico(name, extraCls = '') {
   return `<svg class="ic ${extraCls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -48,24 +52,17 @@ let places        = [];
 let editingId     = null;
 let pendingPhotos = [];
 let activeId      = null;
-let visFilter     = 'all';
 let formStatus    = 'visited';
-let coordMethod   = 'coords';
 let pickingMode   = false;
-let pickedLat     = null;
-let pickedLng     = null;
 let formFav       = false;
 let formDifficulty = 1;
+let formCompany   = null;   // 'alone' | 'friends' | null (nicht angegeben)
+let formCompanions = [];    // Benutzernamen der Begleiter
 
-const LAYERS = {
-  // Straßenkarte: OpenStreetMap, per CSS-Filter (Klasse tiles-dark in app.css) dunkel eingefärbt
-  street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>', maxZoom: 19, className: 'tiles-dark' }),
-  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri World Imagery', maxZoom: 19, className: 'tiles-sat' })
-};
-
-const map = L.map('map', { center: [50, 14], zoom: 5, zoomControl: false, layers: [LAYERS.street], minZoom: 3, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1.0 });
+// Kartenebenen (Karte / Satellit / 3D, Sprache, Namen) kommen aus js/maplayers.js.
+// maxZoom muss hier stehen, weil die Ebenen erst danach hinzukommen (MarkerCluster braucht es).
+const map = L.map('map', { center: [50, 14], zoom: 5, zoomControl: false, minZoom: 3, maxZoom: 19, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1.0 });
 L.control.zoom({ position: 'bottomright' }).addTo(map);
-let currentLayer = 'street';
 
 const clusterGroup = L.markerClusterGroup({
   maxClusterRadius: 50,
@@ -77,41 +74,26 @@ const clusterGroup = L.markerClusterGroup({
 });
 map.addLayer(clusterGroup);
 
-function switchLayer(name) {
-  if (name === currentLayer) return;
-  map.removeLayer(LAYERS[currentLayer]);
-  map.addLayer(LAYERS[name]);
-  currentLayer = name;
-  document.getElementById('btnStreet').classList.toggle('active', name === 'street');
-  document.getElementById('btnSatellite').classList.toggle('active', name === 'satellite');
-}
+// 'street' | 'satellite' | '3d' – Umsetzung in js/maplayers.js
+function switchLayer(name) { if (window.MapLayers) window.MapLayers.setView(name); }
 
 map.on('click', (e) => {
   if (pickingMode) {
-    pickedLat = e.latlng.lat; pickedLng = e.latlng.lng;
+    // Gewählte Position ins Koordinatenfeld schreiben, Formular wieder zeigen
+    const ll = e.latlng.wrap();
+    document.getElementById('fieldCoords').value = `${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)}`;
     stopPickingLocation();
-    document.getElementById('pickHint').textContent = `✓ Gewählt: ${pickedLat.toFixed(5)}, ${pickedLng.toFixed(5)}`;
-    document.getElementById('btnPickLocation').classList.remove('picking');
-    document.getElementById('btnPickLocation').textContent = 'Standort neu auswählen';
+    updateCoordHint();
     showHint('Standort gesetzt ✓');
   }
 });
 
-// City search
-let citySearchTimeout = null, citySuggestions = [];
-function onCityInput() { clearTimeout(citySearchTimeout); const val = document.getElementById('citySearchInput').value.trim(); if (val.length < 2) { closeCitySuggestions(); return; } citySearchTimeout = setTimeout(() => fetchCitySuggestions(val), 350); }
-function onCityKey(e) { if (e.key === 'Enter') doSearchCity(); if (e.key === 'Escape') closeCitySuggestions(); }
-async function fetchCitySuggestions(q) { try { const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=6`, { headers: { 'Accept-Language': 'de' } }); citySuggestions = await res.json(); renderCitySuggestions(); } catch(e) { closeCitySuggestions(); } }
-function renderCitySuggestions() { const box = document.getElementById('citySuggestions'); if (!citySuggestions.length) { closeCitySuggestions(); return; } box.innerHTML = citySuggestions.map((s,i) => `<div class="city-suggestion-item" onclick="selectCitySuggestion(${i})">${ico('pin')}<span>${escHtml(s.display_name)}</span></div>`).join(''); box.classList.add('open'); }
-function selectCitySuggestion(i) { const s = citySuggestions[i]; document.getElementById('citySearchInput').value = s.display_name.split(',')[0]; closeCitySuggestions(); map.flyTo([parseFloat(s.lat), parseFloat(s.lon)], 14, { duration: 1.2 }); }
-function doSearchCity() { const val = document.getElementById('citySearchInput').value.trim(); if (!val) return; if (citySuggestions.length) { selectCitySuggestion(0); return; } fetchCitySuggestions(val).then(() => { if (citySuggestions.length) selectCitySuggestion(0); }); }
-function closeCitySuggestions() { document.getElementById('citySuggestions').classList.remove('open'); }
-document.addEventListener('click', e => { if (!e.target.closest('.city-search-wrap')) closeCitySuggestions(); });
+// City search → steckt jetzt in js/search.js (createPlaceSearch + Header-Suche)
 
 // Markers
 const markerMap = {};
 function makeIcon(place, highlight = false) {
-  const emoji = CATEGORY_ICONS[place.category] || '🏚';
+  const emoji = CATEGORY_ICONS[place.category] || DEFAULT_CATEGORY_ICON;
   // Stecknadel: grün = besucht, blau = Merkliste, rot = gerade ausgewählt, Stern = Favorit
   const cls = 'map-pin'
     + (place.status === 'wishlist' ? ' is-wishlist' : ' is-visited')
@@ -126,7 +108,7 @@ function makeIcon(place, highlight = false) {
 }
 function addMarker(place) {
   const marker = L.marker([place.lat, place.lng], { icon: makeIcon(place), riseOnHover: true });
-  const emoji = CATEGORY_ICONS[place.category] || '🏚';
+  const emoji = CATEGORY_ICONS[place.category] || DEFAULT_CATEGORY_ICON;
   marker.bindTooltip(
     `<div class="tt-name">${escHtml(place.name)}</div><div class="tt-meta">${emoji} ${escHtml(place.category)} ${diffMeter(place.difficulty)}</div>`,
     { direction: 'top', className: 'lp-tooltip', opacity: 1 }
@@ -140,40 +122,202 @@ function removeMarker(id) { if (markerMap[id]) { clusterGroup.removeLayer(marker
 function clearMap() { Object.keys(markerMap).forEach(id => removeMarker(id)); }
 function applyVisibility(place) {
   if (!markerMap[place.id]) return;
-  let visible;
-  if (visFilter === 'none') visible = false;
-  else if (visFilter === 'all') visible = true;
-  else if (visFilter === 'fav') visible = !!place.fav;
-  else visible = place.status === visFilter;
+  const visible = isPlaceVisible(place);
   if (visible) { if (!clusterGroup.hasLayer(markerMap[place.id])) clusterGroup.addLayer(markerMap[place.id]); }
   else         { if (  clusterGroup.hasLayer(markerMap[place.id])) clusterGroup.removeLayer(markerMap[place.id]); }
 }
 function applyAllVisibility() { places.forEach(p => applyVisibility(p)); }
 
-function setVisFilter(f) {
-  visFilter = f;
-  ['fAll','fVisited','fWishlist','fFav','fNone'].forEach(id => document.getElementById(id).className = 'filter-btn');
-  const btnMap = { all:'fAll', visited:'fVisited', wishlist:'fWishlist', fav:'fFav', none:'fNone' };
-  const clsMap = { all:'active', visited:'active-green', wishlist:'active-blue', fav:'active-gold', none:'active' };
-  document.getElementById(btnMap[f]).classList.add('filter-btn', clsMap[f]);
-  applyAllVisibility(); renderSidebar();
+// ── FILTER ──
+// visMode: 'all' = alles zeigen, 'none' = nichts zeigen, 'custom' = Filter aus dem Dropdown.
+// Innerhalb einer Gruppe reicht ein Treffer (ODER), zwischen den Gruppen muss alles passen (UND).
+// Ausnahme "Merkmale": jedes Häkchen ist eine eigene Bedingung (alle müssen zutreffen).
+let visMode = 'all';
+const FILTER_GROUPS = [
+  { key: 'status', label: 'Status', options: [
+      { v: 'visited',  label: 'Besucht',   dot: 'visited' },
+      { v: 'wishlist', label: 'Merkliste', dot: 'wishlist' },
+      { v: 'fav',      label: 'Favoriten', icon: 'star' } ],
+    test: (p, v) => v === 'fav' ? !!p.fav : placeStatus(p) === v },
+  { key: 'category', label: 'Kategorie',
+    options: Object.keys(CATEGORY_ICONS).map(c => ({ v: c, label: c, emoji: CATEGORY_ICONS[c] })),
+    test: (p, v) => (CATEGORY_ICONS[p.category] ? p.category : 'Sonstiges') === v },
+  { key: 'difficulty', label: 'Schwierigkeit', compact: true,
+    options: [1,2,3,4,5].map(n => ({ v: String(n), label: String(n) })),
+    test: (p, v) => String(Math.min(5, Math.max(1, parseInt(p.difficulty, 10) || 1))) === v },
+  { key: 'condition', label: 'Zustand',
+    options: Object.keys(CONDITION_LABELS).map(c => ({ v: c, label: CONDITION_LABELS[c] })),
+    test: (p, v) => (p.condition || 'Unbekannt') === v },
+  { key: 'company', label: 'Begleitung', options: [
+      { v: 'alone',   label: 'Alleine',      icon: 'user' },
+      { v: 'friends', label: 'Mit Freunden', icon: 'users' } ],
+    test: (p, v) => p.visitedWith === v },
+  { key: 'extras', label: 'Merkmale', all: true, options: [
+      { v: 'danger', label: 'Mit Gefahrenhinweis', icon: 'alert' },
+      { v: 'photos', label: 'Mit Fotos',           icon: 'camera' },
+      { v: 'note',   label: 'Mit Notizen',         icon: 'edit' } ],
+    test: (p, v) => v === 'danger' ? !!String(p.danger || '').trim()
+                  : v === 'photos' ? !!(p.photos && p.photos.length)
+                  : !!String(p.note || '').trim() }
+];
+const filterSel = {};
+FILTER_GROUPS.forEach(g => { filterSel[g.key] = new Set(); });
+
+function placeStatus(p) { return p.status === 'wishlist' ? 'wishlist' : 'visited'; }
+function activeFilterCount() { return FILTER_GROUPS.reduce((n, g) => n + filterSel[g.key].size, 0); }
+
+// Global: wird auch von der 3D-Ansicht (js/maplayers.js) benutzt
+function isPlaceVisible(place) {
+  if (!place) return false;
+  if (visMode === 'none') return false;
+  if (visMode === 'all') return true;
+  return FILTER_GROUPS.every(g => {
+    const sel = filterSel[g.key];
+    if (!sel.size) return true;
+    const vals = [...sel];
+    return g.all ? vals.every(v => g.test(place, v)) : vals.some(v => g.test(place, v));
+  });
 }
+window.isPlaceVisible = isPlaceVisible;
+
+function onFilterChanged() {
+  applyAllVisibility();
+  renderSidebar();
+  updateFilterUi();
+  window.dispatchEvent(new CustomEvent('lp:filter-change'));
+}
+
+// "Alle" / "Keine" setzen alle Dropdown-Filter zurück
+function setVisMode(mode) {
+  FILTER_GROUPS.forEach(g => filterSel[g.key].clear());
+  visMode = mode === 'none' ? 'none' : 'all';
+  onFilterChanged();
+}
+function toggleFilterOption(groupKey, value) {
+  const sel = filterSel[groupKey];
+  if (!sel) return;
+  if (sel.has(value)) sel.delete(value); else sel.add(value);
+  visMode = activeFilterCount() ? 'custom' : 'all';
+  onFilterChanged();
+}
+function resetFilters() { setVisMode('all'); }
+// Alter Name, falls noch irgendwo benutzt: 'visited' | 'wishlist' | 'fav' | 'all' | 'none'
+function setVisFilter(f) {
+  if (f === 'all' || f === 'none') { setVisMode(f); return; }
+  FILTER_GROUPS.forEach(g => filterSel[g.key].clear());
+  filterSel.status.add(f);
+  visMode = 'custom';
+  onFilterChanged();
+}
+
+function renderFilterPanel() {
+  const panel = document.getElementById('filterPanel');
+  if (!panel) return;
+  const groupsHtml = FILTER_GROUPS.map(g => `
+    <fieldset class="fp-group${g.compact ? ' is-compact' : ''}">
+      <legend class="fp-legend">${escHtml(g.label)}${g.all ? '<span class="fp-legend-note">alle müssen zutreffen</span>' : ''}</legend>
+      <div class="fp-chips">${g.options.map(o => {
+        const lead = o.dot ? `<i class="filter-dot dot-${o.dot}"></i>`
+                   : o.emoji ? `<span class="fp-emoji" aria-hidden="true">${o.emoji}</span>`
+                   : o.icon ? ico(o.icon, o.icon === 'star' ? 'ic-fill' : '') : '';
+        return `<button type="button" class="fp-chip" role="checkbox" aria-checked="false"
+                  data-group="${g.key}" data-value="${escHtml(o.v)}"
+                  onclick="toggleFilterOption(this.dataset.group, this.dataset.value)">${lead}<span>${escHtml(o.label)}</span></button>`;
+      }).join('')}</div>
+    </fieldset>`).join('');
+  panel.innerHTML = `
+    <div class="fp-head">
+      <div class="fp-title">${ico('filter')}Filter</div>
+      <button type="button" class="fp-close" onclick="closeFilterPanel()" aria-label="Filter schließen" title="Schließen">${ico('x')}</button>
+    </div>
+    <p class="fp-hint">In einer Gruppe reicht <b>eins</b> davon, zwischen den Gruppen muss <b>alles</b> passen.</p>
+    <div class="fp-body">${groupsHtml}</div>
+    <div class="fp-foot">
+      <button type="button" class="btn btn-ghost btn-sm" id="fpReset" onclick="resetFilters()">Zurücksetzen</button>
+      <button type="button" class="btn btn-primary btn-sm" id="fpDone" onclick="closeFilterPanel()">Fertig</button>
+    </div>`;
+  updateFilterUi();
+}
+
+function updateFilterUi() {
+  const n = activeFilterCount();
+  const setBtn = (id, on) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  setBtn('fAll', visMode === 'all');
+  setBtn('fNone', visMode === 'none');
+  const more = document.getElementById('fMore');
+  if (more) more.classList.toggle('active', n > 0);
+  const badge = document.getElementById('filterBadge');
+  if (badge) { badge.textContent = n; badge.hidden = !n; }
+  document.querySelectorAll('#filterPanel .fp-chip').forEach(b => {
+    const on = !!filterSel[b.dataset.group]?.has(b.dataset.value);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const done = document.getElementById('fpDone');
+  if (done) {
+    const shown = places.filter(isPlaceVisible).length;
+    done.textContent = `${shown} ${shown === 1 ? 'Ort' : 'Orte'} anzeigen`;
+  }
+  const reset = document.getElementById('fpReset');
+  if (reset) reset.disabled = !n;
+}
+
+function toggleFilterPanel() {
+  const panel = document.getElementById('filterPanel');
+  if (panel.hidden) openFilterPanel(); else closeFilterPanel();
+}
+function openFilterPanel() {
+  const panel = document.getElementById('filterPanel');
+  if (!panel.innerHTML.trim()) renderFilterPanel();
+  updateFilterUi();
+  panel.hidden = false;
+  document.getElementById('fMore').setAttribute('aria-expanded', 'true');
+}
+function closeFilterPanel() {
+  const panel = document.getElementById('filterPanel');
+  if (!panel || panel.hidden) return;
+  panel.hidden = true;
+  document.getElementById('fMore').setAttribute('aria-expanded', 'false');
+}
+// Klick außerhalb schließt das Dropdown
+document.addEventListener('click', e => {
+  const panel = document.getElementById('filterPanel');
+  if (!panel || panel.hidden) return;
+  if (!e.target.isConnected || e.target.closest('#filterPanel, #fMore')) return;
+  closeFilterPanel();
+});
+renderFilterPanel();
 
 function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
 
 function renderSidebar() {
   const list   = document.getElementById('placeList');
-  const filter = document.getElementById('searchInput').value.toLowerCase();
-  const filtered = places.filter(p => p.name.toLowerCase().includes(filter) || p.category.toLowerCase().includes(filter));
-  const visited  = filtered.filter(p => p.status === 'visited');
-  const wishlist = filtered.filter(p => p.status === 'wishlist');
-  // Darstellung: Anzahl neben der Überschrift, Name im Konto-Bereich der Seitenleiste (Handy)
+  const query  = document.getElementById('searchInput').value.trim().toLowerCase();
+  // Liste = Filter (wie auf der Karte) + Textsuche
+  const filtered = places.filter(p => isPlaceVisible(p) && (!query
+    || String(p.name || '').toLowerCase().includes(query)
+    || String(p.category || '').toLowerCase().includes(query)));
+  const visited  = filtered.filter(p => placeStatus(p) === 'visited');
+  const wishlist = filtered.filter(p => placeStatus(p) === 'wishlist');
+  // Darstellung: Anzahl neben der Überschrift ("3 von 9", wenn gefiltert), Name im Konto-Bereich der Seitenleiste (Handy)
   const countEl = document.getElementById('placeCount');
-  if (countEl) countEl.textContent = places.length ? places.length : '';
+  if (countEl) countEl.textContent = !places.length ? ''
+    : filtered.length === places.length ? places.length : `${filtered.length} von ${places.length}`;
   const sideUser = document.getElementById('sidebarUsername');
   const headUser = document.getElementById('headerUsername');
   if (sideUser && headUser) sideUser.textContent = headUser.textContent;
+  updateFilterUi();
   if (!filtered.length) {
+    const filtersOn = visMode !== 'all';
+    let emptyText = 'Versuch es mit einem anderen Suchbegriff.';
+    if (visMode === 'none') emptyText = 'Alle Orte sind ausgeblendet.';
+    else if (filtersOn && query) emptyText = 'Ändere den Suchbegriff oder die Filter.';
+    else if (filtersOn) emptyText = 'Kein Ort passt zu den gewählten Filtern.';
     list.innerHTML = places.length === 0
       ? `<div class="empty-list">
            <div class="empty-icon">${ico('pin')}</div>
@@ -182,9 +326,10 @@ function renderSidebar() {
            <button class="btn btn-primary btn-sm empty-add-link" onclick="openAddModal()">${ico('plus')}Ort hinzufügen</button>
          </div>`
       : `<div class="empty-list">
-           <div class="empty-icon">${ico('search')}</div>
+           <div class="empty-icon">${ico(filtersOn ? 'filter' : 'search')}</div>
            <div class="empty-title">Keine Treffer</div>
-           <p>Versuch es mit einem anderen Suchbegriff.</p>
+           <p>${emptyText}</p>
+           ${filtersOn ? `<button class="btn btn-secondary btn-sm" onclick="setVisMode('all')">Alle Orte zeigen</button>` : ''}
          </div>`;
     return;
   }
@@ -197,7 +342,7 @@ function renderSidebar() {
 function placeItemHtml(p) {
   const isActive = activeId === p.id;
   const activeCls = isActive ? ` active active-${p.status}` : '';
-  const icon = CATEGORY_ICONS[p.category] || '🏚';
+  const icon = CATEGORY_ICONS[p.category] || DEFAULT_CATEGORY_ICON;
   const thumb = p.photos && p.photos.length
     ? `<img src="${escHtml(p.photos[0])}" alt="" loading="lazy" />`
     : `<span class="place-thumb-emoji">${icon}</span>`;
@@ -216,14 +361,30 @@ function placeItemHtml(p) {
   </div>`;
 }
 
+// Desktop: Das Detail-Panel schwebt rechts über der Karte. Um wie viele Pixel muss die
+// Kartenmitte nach rechts, damit der Ort mittig im freien Teil liegt? (Handy/zu schmal: 0)
+function detailPanelShiftX() {
+  if (window.matchMedia('(max-width: 768px)').matches) return 0;
+  const panel = document.getElementById('detailPanel');
+  if (!panel) return 0;
+  const covered = panel.offsetWidth + (parseFloat(getComputedStyle(panel).right) || 0);
+  return map.getSize().x - covered >= 200 ? Math.round(covered / 2) : 0;
+}
+function flyToPlaceBesideDetail(lat, lng, zoom, opts) {
+  let target = L.latLng(lat, lng);
+  const shift = detailPanelShiftX();
+  if (shift) target = map.unproject(map.project(target, zoom).add([shift, 0]), zoom);
+  map.flyTo(target, zoom, opts);
+}
+
 function openDetail(id) {
   const place = places.find(p => p.id === id);
   if (!place) return;
   activeId = id; renderSidebar();
   Object.entries(markerMap).forEach(([mid, m]) => m.setIcon(makeIcon(places.find(p=>p.id===mid), mid===id)));
-  map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), 13), { duration: 0.8 });
+  flyToPlaceBesideDetail(place.lat, place.lng, Math.max(map.getZoom(), 13), { duration: 0.8 });
   const photos = place.photos || [];
-  const icon = CATEGORY_ICONS[place.category] || '🏚';
+  const icon = CATEGORY_ICONS[place.category] || DEFAULT_CATEGORY_ICON;
   const statusKey = place.status === 'wishlist' ? 'wishlist' : 'visited';
   const diff = Math.min(5, Math.max(1, parseInt(place.difficulty, 10) || 1));
 
@@ -253,6 +414,16 @@ function openDetail(id) {
     : '';
   const condText = place.condition ? escHtml(CONDITION_LABELS[place.condition] || place.condition) : '';
   const dateText = place.date ? formatDateDe(place.date) : '';
+  // Begleitung: "Mit markus, lisa besucht" / "Alleine besucht" (bei Merkliste: "geplant")
+  const verb = statusKey === 'wishlist' ? 'geplant' : 'besucht';
+  const companions = Array.isArray(place.companions) ? place.companions.filter(Boolean) : [];
+  let companyHtml = '';
+  if (place.visitedWith === 'alone') {
+    companyHtml = `<div class="detail-company">${ico('user')}<span>Alleine ${verb}</span></div>`;
+  } else if (place.visitedWith === 'friends') {
+    const names = companions.length ? `Mit ${companions.map(n => `<b>${escHtml(n)}</b>`).join(', ')}` : 'Mit Freunden';
+    companyHtml = `<div class="detail-company">${ico('users')}<span>${names} ${verb}</span></div>`;
+  }
 
   document.getElementById('detailBody').innerHTML = `
     ${heroHtml}
@@ -266,6 +437,7 @@ function openDetail(id) {
         <div class="stat"><div class="stat-label">${ico('building')}Zustand</div><div class="stat-value${condText ? '' : ' is-empty'}" title="${condText}">${condText || '–'}</div></div>
         <div class="stat"><div class="stat-label">${ico('calendar')}Besucht am</div><div class="stat-value${dateText ? '' : ' is-empty'}">${dateText || '–'}</div></div>
       </div>
+      ${companyHtml}
       ${moreHtml}
       <div class="detail-section-title">Notizen</div>
       <div class="detail-note">${place.note ? escHtml(place.note) : '<span class="detail-note-empty">Keine Notizen.</span>'}</div>
@@ -273,16 +445,7 @@ function openDetail(id) {
         <button class="btn btn-secondary btn-edit" onclick="openEditModal('${id}')">${ico('edit')}Bearbeiten</button>
         <button class="btn btn-danger btn-delete" onclick="deletePlace('${id}')" title="Ort löschen">${ico('trash')}Löschen</button>
       </div>
-      <div class="route-section">
-        <div class="route-title">${ico('car')}Route planen</div>
-        <div class="route-input-row">
-          <div class="route-field">${ico('pin')}
-            <input class="route-input" id="routeFrom" placeholder="Startpunkt, z.B. Köln" aria-label="Startpunkt" onkeydown="if(event.key==='Enter') calcRoute('${id}')" />
-          </div>
-          <button class="btn btn-primary btn-route" onclick="calcRoute('${id}')">${ico('nav')}Los</button>
-        </div>
-        <div class="route-result" id="routeResult" aria-live="polite"></div>
-      </div>
+      <button class="btn btn-primary btn-block btn-route-here" onclick="planRouteTo('${id}')">${ico('car')}Route hierher planen</button>
     </div>`;
   document.getElementById('detailBody').scrollTop = 0;
   document.getElementById('detailPanel').classList.add('open');
@@ -296,30 +459,11 @@ function closeDetail() {
   renderSidebar();
 }
 
-async function calcRoute(placeId) {
-  const place = places.find(p => p.id === placeId);
-  if (!place) return;
-  const fromRaw = document.getElementById('routeFrom').value.trim();
-  if (!fromRaw) { showRouteResult(`<span class="route-error">${ico('alert')}Bitte Startpunkt eingeben.</span>`); return; }
-  showRouteResult('<div class="route-loading"><span class="spinner-sm"></span>Route wird berechnet…</div>');
-  try {
-    const geoRes  = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(fromRaw)}&format=json&limit=1`, { headers: { 'Accept-Language': 'de' } });
-    const geoData = await geoRes.json();
-    if (!geoData.length) { showRouteResult(`<span class="route-error">${ico('alert')}Startpunkt nicht gefunden.</span>`); return; }
-    const fromLat = parseFloat(geoData[0].lat), fromLon = parseFloat(geoData[0].lon);
-    const osrmRes  = await fetch(`https://router.project-osrm.org/route/v1/driving/${fromLon},${fromLat};${place.lng},${place.lat}?overview=false`);
-    const osrmData = await osrmRes.json();
-    if (osrmData.code !== 'Ok' || !osrmData.routes.length) { showRouteResult(`<span class="route-error">${ico('alert')}Keine Route gefunden.</span>`); return; }
-    const route = osrmData.routes[0];
-    const durationMin = Math.round(route.duration/60);
-    const distanceKm  = (route.distance/1000).toFixed(1);
-    const h = Math.floor(durationMin/60), m = durationMin%60;
-    const dStr = h > 0 ? `${h}h ${m}min` : `${m} min`;
-    const gmUrl = `https://www.google.com/maps/dir/?api=1&origin=${fromLat},${fromLon}&destination=${place.lat},${place.lng}&travelmode=driving`;
-    showRouteResult(`<div class="route-summary"><div class="route-duration">${dStr}</div><div class="route-distance">${distanceKm} km · Auto</div></div><div class="route-from">Von: ${escHtml(geoData[0].display_name.split(',').slice(0,2).join(','))}</div><a class="route-link" href="${gmUrl}" target="_blank" rel="noopener">In Google Maps öffnen ${ico('external')}</a>`);
-  } catch(e) { showRouteResult(`<span class="route-error">${ico('alert')}Fehler beim Abrufen der Route.</span>`); }
+// "Route hierher planen" im Detail-Panel → Routenplaner (js/route.js)
+function planRouteTo(placeId) {
+  if (typeof openRoutePlanner !== 'function') { showHint('Routenplaner ist noch nicht verfügbar.'); return; }
+  openRoutePlanner({ destinationPlaceId: placeId });
 }
-function showRouteResult(html) { const el = document.getElementById('routeResult'); if (!el) return; el.innerHTML = html; el.classList.add('show'); }
 
 // Form helpers
 function setDifficulty(n) { formDifficulty = n; document.querySelectorAll('.diff-btn').forEach((btn,i) => btn.classList.toggle('active', i < n)); }
@@ -327,18 +471,16 @@ function toggleFav() { formFav = !formFav; const btn = document.getElementById('
 
 function openAddModal() {
   if (!requireLogin()) return;
-  editingId = null; pendingPhotos = []; pickedLat = null; pickedLng = null; formFav = false; formDifficulty = 1;
+  editingId = null; pendingPhotos = []; formFav = false; formDifficulty = 1;
   document.getElementById('modalTitle').textContent = 'Neuen Ort eintragen';
-  ['fieldName','fieldLat','fieldLng','fieldNote','fieldDanger','fieldDate'].forEach(id => document.getElementById(id).value = '');
+  ['fieldName','fieldCoords','fieldNote','fieldDanger','fieldDate'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('fieldCategory').value = 'Fabrik';
   document.getElementById('fieldCondition').value = 'Unbekannt';
   document.getElementById('photoPreviewRow').innerHTML = '';
-  document.getElementById('pickHint').textContent = 'Noch kein Standort gewählt.';
-  document.getElementById('btnPickLocation').textContent = 'Standort auf der Karte auswählen';
-  document.getElementById('btnPickLocation').classList.remove('picking');
   document.getElementById('btnFav').textContent = 'Als Favorit markieren';
   document.getElementById('btnFav').classList.remove('active');
-  setDifficulty(1); setStatus('visited'); setCoordMethod('coords');
+  setDifficulty(1); setStatus('visited'); setCompany(null, []); updateCoordHint();
+  renderClanSlot(null);
   document.getElementById('modalBackdrop').classList.add('open');
 }
 
@@ -346,31 +488,179 @@ function openEditModal(id) {
   if (!requireLogin("Melde dich an, um Orte zu bearbeiten.")) return;
   const place = places.find(p => p.id === id);
   if (!place) return;
-  editingId = id; pendingPhotos = [...(place.photos||[])]; pickedLat = place.lat; pickedLng = place.lng; formFav = !!place.fav; formDifficulty = place.difficulty||1;
+  editingId = id; pendingPhotos = [...(place.photos||[])]; formFav = !!place.fav; formDifficulty = place.difficulty||1;
   document.getElementById('modalTitle').textContent = 'Ort bearbeiten';
   document.getElementById('fieldName').value = place.name;
-  document.getElementById('fieldCategory').value = place.category;
-  document.getElementById('fieldLat').value = place.lat;
-  document.getElementById('fieldLng').value = place.lng;
+  document.getElementById('fieldCategory').value = CATEGORY_ICONS[place.category] ? place.category : 'Sonstiges';
+  document.getElementById('fieldCoords').value = `${place.lat}, ${place.lng}`;
   document.getElementById('fieldNote').value = place.note||'';
   document.getElementById('fieldDanger').value = place.danger||'';
   document.getElementById('fieldDate').value = place.date||'';
   document.getElementById('fieldCondition').value = place.condition||'Unbekannt';
-  document.getElementById('pickHint').textContent = `✓ Gewählt: ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`;
-  document.getElementById('btnPickLocation').textContent = 'Standort neu auswählen';
   document.getElementById('btnFav').textContent = formFav ? 'Favorit' : 'Als Favorit markieren';
   document.getElementById('btnFav').classList.toggle('active', formFav);
-  setDifficulty(formDifficulty); renderPhotoPreview(); setStatus(place.status||'visited'); setCoordMethod('coords');
+  setDifficulty(formDifficulty); renderPhotoPreview(); setStatus(place.status||'visited');
+  setCompany(place.visitedWith || null, Array.isArray(place.companions) ? place.companions : []);
+  updateCoordHint();
+  renderClanSlot(place);
   document.getElementById('modalBackdrop').classList.add('open');
 }
 
-function closeModal() { if (pickingMode) stopPickingLocation(); document.getElementById('modalBackdrop').classList.remove('open'); pendingPhotos = []; editingId = null; }
+// Clan-Bereich am Ende des Formulars – Inhalt baut js/clans.js
+function renderClanSlot(placeOrNull) {
+  const slot = document.getElementById('clanShareSlot');
+  if (!slot) return;
+  slot.innerHTML = '';
+  try { window.LPClans?.renderShareSlot?.(slot, placeOrNull); }
+  catch (e) { console.error('Clan-Bereich konnte nicht angezeigt werden:', e); }
+}
+
+function closeModal() { if (pickingMode) stopPickingLocation(); closeCompanionSuggest(); document.getElementById('modalBackdrop').classList.remove('open'); pendingPhotos = []; editingId = null; }
 function setStatus(s) { formStatus = s; document.getElementById('btnVisited').className = 'status-btn'+(s==='visited'?' active-visited':''); document.getElementById('btnWishlist').className = 'status-btn'+(s==='wishlist'?' active-wishlist':''); }
-function setCoordMethod(m) { coordMethod = m; document.getElementById('tabCoords').classList.toggle('active', m==='coords'); document.getElementById('tabCursor').classList.toggle('active', m==='cursor'); document.getElementById('panelCoords').classList.toggle('active', m==='coords'); document.getElementById('panelCursor').classList.toggle('active', m==='cursor'); }
 
-function startPickingLocation() { pickingMode = true; document.getElementById('map').classList.add('picking-location'); document.getElementById('pickOverlay').classList.add('active'); document.getElementById('btnPickLocation').classList.add('picking'); document.getElementById('btnPickLocation').textContent = 'Warte auf Klick in die Karte…'; document.getElementById('modalBackdrop').style.pointerEvents = 'none'; document.getElementById('modalBackdrop').style.opacity = '0.15'; }
-function stopPickingLocation() { pickingMode = false; document.getElementById('map').classList.remove('picking-location'); document.getElementById('pickOverlay').classList.remove('active'); document.getElementById('modalBackdrop').style.pointerEvents = ''; document.getElementById('modalBackdrop').style.opacity = ''; }
+// ── KOORDINATEN-FELD ──
+// Liest Text wie "48.2093, 16.3725" (und mehr, über parseCoordinates aus js/search.js).
+function readCoordinates(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  let res = null;
+  if (typeof parseCoordinates === 'function') {
+    try { res = parseCoordinates(t); } catch (e) { res = null; }
+  } else {
+    // Einfacher Ersatz, solange parseCoordinates fehlt: "lat, lng" oder deutsch "48,2093; 16,3725"
+    let m = /^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/.exec(t);
+    if (!m) m = /^(-?\d+(?:,\d+)?)\s*(?:;|\s|,\s+)\s*(-?\d+(?:,\d+)?)$/.exec(t);
+    if (m) res = { lat: parseFloat(m[1].replace(',', '.')), lng: parseFloat(m[2].replace(',', '.')) };
+  }
+  if (!res) return null;
+  const lat = Number(res.lat), lng = Number(res.lng);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+function updateCoordHint() {
+  const input = document.getElementById('fieldCoords');
+  const hint  = document.getElementById('coordHint');
+  if (!input || !hint) return;
+  const text = input.value.trim();
+  const res  = readCoordinates(text);
+  hint.classList.remove('is-ok', 'is-bad');
+  input.classList.remove('is-invalid');
+  if (!text) {
+    hint.textContent = 'Dezimal, Grad/Minuten oder Google-Maps-Link – oder auf der Karte auswählen.';
+  } else if (res) {
+    hint.textContent = `✓ ${res.lat.toFixed(5)}, ${res.lng.toFixed(5)}`;
+    hint.classList.add('is-ok');
+  } else if (typeof isGoogleShortLink === 'function' && isGoogleShortLink(text)) {
+    hint.textContent = GOOGLE_SHORTLINK_HINT;
+    hint.classList.add('is-bad');
+    input.classList.add('is-invalid');
+  } else {
+    hint.textContent = 'Format nicht erkannt';
+    hint.classList.add('is-bad');
+    input.classList.add('is-invalid');
+  }
+}
 
+// Standort auf der Karte wählen: Formular ist währenddessen komplett ausgeblendet
+function startPickingLocation() {
+  pickingMode = true;
+  closeCompanionSuggest();
+  document.getElementById('map').classList.add('picking-location');
+  document.getElementById('pickOverlay').classList.add('active');
+  document.getElementById('modalBackdrop').classList.add('is-picking');
+  // Aktuelle Eingabe auf der Karte zeigen, damit man weiß, wo man ist
+  const cur = readCoordinates(document.getElementById('fieldCoords').value);
+  if (cur) map.setView([cur.lat, cur.lng], Math.max(map.getZoom(), 13));
+}
+function stopPickingLocation() {
+  pickingMode = false;
+  document.getElementById('map').classList.remove('picking-location');
+  document.getElementById('pickOverlay').classList.remove('active');
+  document.getElementById('modalBackdrop').classList.remove('is-picking');
+}
+
+// ── BEGLEITUNG ──
+// company: 'alone' | 'friends' | null; nochmal Klick auf die aktive Auswahl hebt sie auf
+function setCompany(company, companions) {
+  if (companions !== undefined) formCompanions = [...companions];
+  else if (company === formCompany) company = null;
+  formCompany = company === 'alone' || company === 'friends' ? company : null;
+  const set = (id, on) => { const b = document.getElementById(id); b.classList.toggle('active-company', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+  set('btnAlone', formCompany === 'alone');
+  set('btnFriends', formCompany === 'friends');
+  document.getElementById('companionGroup').hidden = formCompany !== 'friends';
+  document.getElementById('companionInput').value = '';
+  closeCompanionSuggest();
+  renderCompanionChips();
+}
+// Erlaubt: Buchstaben (auch Umlaute), Ziffern, _ . -  · höchstens 30 Zeichen; alles andere fällt weg
+function normalizeUsername(s) {
+  return String(s || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s+/g, '_')
+    .replace(/[^\p{L}\p{N}_.\-]/gu, '').slice(0, 30);
+}
+function addCompanion(name) {
+  const n = normalizeUsername(name);
+  if (!n) return;
+  if (!formCompanions.includes(n)) formCompanions.push(n);
+  renderCompanionChips();
+}
+function removeCompanion(i) { formCompanions.splice(i, 1); renderCompanionChips(); document.getElementById('companionInput').focus(); }
+function renderCompanionChips() {
+  document.getElementById('companionChips').innerHTML = formCompanions.map((n, i) =>
+    `<span class="person-chip">${escHtml(n)}<button type="button" onclick="event.stopPropagation(); removeCompanion(${i})" aria-label="${escHtml(n)} entfernen" title="Entfernen">${ico('x')}</button></span>`).join('');
+}
+function onCompanionKey(e) {
+  const input = e.target;
+  if (e.key === 'Enter' || e.key === ',') {
+    e.preventDefault();
+    const active = document.querySelector('#companionSuggest .companion-option.is-active');
+    addCompanion(active ? active.dataset.name : input.value);
+    input.value = ''; closeCompanionSuggest();
+  } else if (e.key === 'Backspace' && !input.value && formCompanions.length) {
+    formCompanions.pop(); renderCompanionChips();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const opts = [...document.querySelectorAll('#companionSuggest .companion-option')];
+    if (!opts.length) return;
+    e.preventDefault();
+    let i = opts.findIndex(o => o.classList.contains('is-active'));
+    i = e.key === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length - 1 : i - 1);
+    opts.forEach((o, k) => o.classList.toggle('is-active', k === i));
+  } else if (e.key === 'Escape' && document.getElementById('companionSuggest').classList.contains('open')) {
+    e.stopPropagation(); closeCompanionSuggest();
+  }
+}
+let companionSuggestTimer = null, companionSuggestSeq = 0;
+function onCompanionInput() {
+  const input = document.getElementById('companionInput');
+  // Eingefügter Text mit Kommas → mehrere Personen
+  if (input.value.includes(',')) {
+    const parts = input.value.split(',');
+    input.value = parts.pop();
+    parts.forEach(addCompanion);
+  }
+  clearTimeout(companionSuggestTimer);
+  const text = input.value.trim();
+  if (!text || typeof window.LPClans?.suggestUsernames !== 'function') { closeCompanionSuggest(); return; }
+  const seq = ++companionSuggestSeq;
+  companionSuggestTimer = setTimeout(async () => {
+    let names = [];
+    try { names = await window.LPClans.suggestUsernames(text) || []; } catch (e) { names = []; }
+    if (seq !== companionSuggestSeq) return; // veraltete Antwort
+    names = [...new Set(names.map(normalizeUsername))].filter(n => n && !formCompanions.includes(n)).slice(0, 8);
+    const box = document.getElementById('companionSuggest');
+    if (!names.length) { closeCompanionSuggest(); return; }
+    box.innerHTML = names.map(n => `<button type="button" class="companion-option" role="option" data-name="${escHtml(n)}"
+        onmousedown="event.preventDefault()" onclick="addCompanion(this.dataset.name); document.getElementById('companionInput').value=''; closeCompanionSuggest(); document.getElementById('companionInput').focus();">${ico('user')}<span>${escHtml(n)}</span></button>`).join('');
+    box.classList.add('open');
+  }, 200);
+}
+function closeCompanionSuggest() {
+  const box = document.getElementById('companionSuggest');
+  if (box) { box.classList.remove('open'); box.innerHTML = ''; }
+}
+document.addEventListener('click', e => { if (!e.target.closest('#companionGroup')) closeCompanionSuggest(); });
+
+let savingPlace = false;
 async function savePlace() {
   if (!requireLogin()) return;
   const name = document.getElementById('fieldName').value.trim();
@@ -379,25 +669,58 @@ async function savePlace() {
   const danger = document.getElementById('fieldDanger').value.trim();
   const date = document.getElementById('fieldDate').value;
   const condition = document.getElementById('fieldCondition').value;
-  let lat, lng;
-  if (coordMethod === 'coords') { lat = parseFloat(document.getElementById('fieldLat').value); lng = parseFloat(document.getElementById('fieldLng').value); }
-  else { lat = pickedLat; lng = pickedLng; }
+  const coordText = document.getElementById('fieldCoords').value.trim();
+  const coords = readCoordinates(coordText);
   if (!name) { alert('Bitte einen Namen eingeben.'); return; }
-  if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) { alert('Bitte einen Standort festlegen.'); return; }
-  const placeData = { name, category: cat, status: formStatus, lat, lng, note, photos: [...pendingPhotos], fav: formFav, difficulty: formDifficulty, danger, date, condition };
-  if (editingId) {
-    const idx = places.findIndex(p => p.id === editingId);
-    places[idx] = { ...places[idx], ...placeData };
-    removeMarker(editingId);
-    addMarker(places[idx]);
-    await savePlaceToFirebase(places[idx]);
-  } else {
-    const id = 'p_' + Date.now();
-    const place = { id, ...placeData };
-    places.push(place);
-    addMarker(place);
-    await savePlaceToFirebase(place);
+  if (!coords) {
+    alert(coordText ? 'Die Koordinaten wurden nicht erkannt. Beispiel: 48.2093, 16.3725' : 'Bitte einen Standort festlegen.');
+    return;
   }
+  const { lat, lng } = coords;
+  // Begleitung: Rest im Eingabefeld (ohne Enter) auch übernehmen
+  if (formCompany === 'friends') {
+    const rest = document.getElementById('companionInput').value;
+    if (rest.trim()) { addCompanion(rest); document.getElementById('companionInput').value = ''; }
+  }
+  const visitedWith = formCompany;
+  const companions  = formCompany === 'friends' ? [...formCompanions] : [];
+  const placeData = { name, category: cat, status: formStatus, lat, lng, note, photos: [...pendingPhotos], fav: formFav, difficulty: formDifficulty, danger, date, condition, visitedWith, companions };
+  // Doppelklick-Schutz: während gespeichert wird, ist der Button gesperrt
+  if (savingPlace) return;
+  savingPlace = true;
+  const saveBtn = document.querySelector('.btn-save');
+  if (saveBtn) saveBtn.disabled = true;
+  let savedPlace, ok;
+  try {
+    if (editingId) {
+      const idx = places.findIndex(p => p.id === editingId);
+      const before = places[idx];
+      savedPlace = { ...before, ...placeData };
+      ok = await savePlaceToFirebase(savedPlace);
+      if (ok !== false) {
+        places[idx] = savedPlace;
+        removeMarker(editingId);
+        addMarker(savedPlace);
+      }
+    } else {
+      savedPlace = { id: 'p_' + Date.now(), ...placeData };
+      ok = await savePlaceToFirebase(savedPlace);
+      if (ok !== false) {
+        places.push(savedPlace);
+        addMarker(savedPlace);
+      }
+    }
+  } finally {
+    savingPlace = false;
+    if (saveBtn) saveBtn.disabled = false;
+  }
+  if (ok === false) {
+    alert('Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und nochmal versuchen.\n(Sehr viele oder große Fotos können auch zu groß sein.)');
+    return;
+  }
+  // Clan-Freigabe (js/clans.js) – Fehler dort sollen das Speichern nicht stören
+  try { await window.LPClans?.onPlaceSaved?.(savedPlace); }
+  catch (e) { console.error('Clan-Freigabe fehlgeschlagen:', e); }
   const wasEditing = editingId;
   closeModal(); renderSidebar();
   if (wasEditing) openDetail(wasEditing);
@@ -406,9 +729,10 @@ async function savePlace() {
 async function deletePlace(id) {
   if (!requireLogin("Melde dich an, um Orte zu verwalten.")) return;
   if (!confirm('Diesen Ort wirklich löschen?')) return;
+  const ok = await deletePlaceFromFirebase(id);
+  if (ok === false) { alert('Löschen fehlgeschlagen. Bitte nochmal versuchen.'); return; }
   places = places.filter(p => p.id !== id);
   removeMarker(id);
-  await deletePlaceFromFirebase(id);
   closeDetail(); renderSidebar();
 }
 
@@ -421,14 +745,17 @@ function closeLightbox() { document.getElementById('lightbox').classList.remove(
 function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function showHint(msg) { const h = document.getElementById('mapHint'); h.textContent = msg; h.style.opacity = '1'; clearTimeout(h._t); h._t = setTimeout(() => { h.style.opacity = '0'; }, 2500); }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (pickingMode) { cancelPickingLocation(); return; } closeModal(); closeLightbox(); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (pickingMode) { cancelPickingLocation(); return; }
+  const fp = document.getElementById('filterPanel');
+  if (fp && !fp.hidden) { closeFilterPanel(); document.getElementById('fMore').focus(); return; }
+  closeModal(); closeLightbox();
+});
 
-// Standort-Auswahl abbrechen (Esc oder Knopf oben auf der Karte) – setzt den Knopf im Formular zurück
+// Standort-Auswahl abbrechen (Esc oder Knopf oben auf der Karte) – Formular erscheint wieder unverändert
 function cancelPickingLocation() {
   stopPickingLocation();
-  const btn = document.getElementById('btnPickLocation');
-  btn.classList.remove('picking');
-  btn.textContent = (pickedLat != null && pickedLng != null) ? 'Standort neu auswählen' : 'Standort auf der Karte auswählen';
 }
 
 // Handy: Seitenleiste schließt sich bei Tipp außerhalb

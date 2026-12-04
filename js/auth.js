@@ -8,6 +8,7 @@ window._sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let authMode = 'login';
 let previewMode = false;
+let lastAuthUid = null;
 
 // ── Ansichten ──
 // Body-Klassen, auf die CSS reagieren kann:
@@ -53,12 +54,18 @@ function enterApp() {
   document.body.classList.remove('is-preview');
   document.body.classList.add('is-auth');
   document.getElementById('headerUsername').textContent = window._currentUser.username;
+  document.querySelector('.user-badge')?.setAttribute('title', 'Angemeldet als ' + window._currentUser.username);
   closeDetail();
   clearMap();
   places = [];
   renderSidebar();
   showView('app');
   setTimeout(() => { map.invalidateSize(true); loadPlacesFromFirebase(); }, 300);
+  // Nur bei echtem Login (neuer Benutzer) melden, nicht bei jedem Wechsel Lobby → Karte.
+  if (lastAuthUid !== window._currentUser.uid) {
+    lastAuthUid = window._currentUser.uid;
+    window.dispatchEvent(new CustomEvent("lp:auth", { detail: { user: window._currentUser } }));
+  }
 }
 
 // Gibt true zurück, wenn eingeloggt. Sonst öffnet sich das Login-Fenster mit Hinweis.
@@ -90,7 +97,7 @@ function switchAuthTab(mode) {
   document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Anmelden' : 'Account erstellen';
   document.getElementById('authPassword').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   document.getElementById('authHint').innerHTML = mode === 'login'
-    ? 'Noch kein Account? Wechsle zu <b>Registrieren</b>.<br/>Du kannst mehrere Accounts erstellen – z.B. einen privaten und einen mit Freunden geteilten.'
+    ? 'Noch kein Account? Wechsle zu <b>Registrieren</b>.<br/>Du kannst mehrere Accounts erstellen – z.B. einen privaten und einen zum Ausprobieren.<br/>Mit Freunden unterwegs? Gründet einen Clan – jeder behält seinen eigenen Account.'
     : 'Der Benutzername ist dein Anmeldename.<br/>Mindestens 6 Zeichen für das Passwort.';
   setAuthError('');
 }
@@ -139,8 +146,15 @@ async function doAuth() {
 
 async function doLogout() {
   if (!confirm('Wirklich abmelden?')) return;
-  await window._sb.auth.signOut();
+  try { await window._sb.auth.signOut(); } catch (e) { console.error('Abmelden fehlgeschlagen:', e); }
   window._currentUser = null;
+  lastAuthUid = null;
+  window.dispatchEvent(new CustomEvent("lp:auth", { detail: { user: null } }));
+  // Alles zurücksetzen, damit der nächste Benutzer nichts vom vorherigen sieht
+  try { if (typeof setVisMode === 'function') setVisMode('all'); } catch (e) {}
+  try { window._headerSearch?.clear?.(); } catch (e) {}
+  ['searchInput', 'citySearchInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['headerUsername', 'sidebarUsername'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = ''; });
   document.body.classList.remove('is-auth');
   clearMap();
   places = [];
