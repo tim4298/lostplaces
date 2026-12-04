@@ -182,10 +182,13 @@
     if (S.view === 'clan' && S.clanId) { renderClan(); reloadClan(true); if (S.tab === 'chat') { loadMessages(false); markRead(); } }
     else { S.view = 'home'; renderHome(); refreshOverview(); }
     clearInterval(S.pollTimer);
-    // Rückfall, falls Echtzeit nicht verbunden ist: alle 20 s neu laden
+    // Alle 20 s: Clan-Liste neu laden. Das merkt auch, wenn man aus dem offenen Clan
+    // entfernt wurde (dafür kommt keine Echtzeit-Nachricht mehr an).
+    // Ohne Echtzeit-Verbindung zusätzlich den Chat neu laden.
     S.pollTimer = setInterval(() => {
-      if (!S.open || S.rtStatus === 'SUBSCRIBED' || document.hidden) return;
-      if (S.view === 'clan' && S.tab === 'chat') loadMessages(false); else refreshOverview();
+      if (!S.open || document.hidden) return;
+      refreshOverview();
+      if (S.rtStatus !== 'SUBSCRIBED' && S.view === 'clan' && S.tab === 'chat') loadMessages(false);
     }, 20000);
     setTimeout(() => { const f = panel.querySelector('[data-autofocus]') || panel.querySelector('.clan-icon-btn'); if (f) f.focus(); }, 30);
     updateBadge();
@@ -212,7 +215,11 @@
     if (btn && btn.disabled) return;
     if (btn) btn.disabled = true;
     try { return await fn(); }
-    catch (e) { toast(errText(e), 'error'); }
+    catch (e) {
+      // Inzwischen aus dem Clan entfernt? Dann zur Clan-Liste statt nur Fehlermeldung.
+      if (/nicht in diesem Clan/i.test((e && e.message) || '') && S.clanId) reloadClan(false);
+      else toast(errText(e), 'error');
+    }
     finally { if (btn && btn.isConnected) btn.disabled = false; }
   }
 
@@ -228,6 +235,9 @@
       if (S.open && S.view === 'clan' && S.tab === 'chat') { const c = S.clans.find(x => x.id === S.clanId); if (c) c.unread = 0; }
       updateBadge();
       if (S.open && S.view === 'home') renderHome();
+      // Offener Clan nicht mehr in der Liste (entfernt / aufgelöst)? Beim Server
+      // nachfragen – reloadClan wechselt dann mit Hinweis zur Clan-Liste.
+      if (S.view === 'clan' && S.clanId && !S.clans.some(c => c.id === S.clanId)) reloadClan(false);
       ensureSubscription();
       if (S.mapOn) soon('map', loadMapPlaces, 200);
     } catch (e) {
