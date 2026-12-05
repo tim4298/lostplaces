@@ -482,6 +482,31 @@ button.detail-hero:hover img { transform: scale(1.03); }
 .detail-company .detail-person .ic { font-size: 13px; color: var(--muted); }
 .detail-person.is-name { color: var(--text); }
 
+/* Voraussichtliches Besuchsdatum (Update 4) */
+.wish-only[hidden] { display: none !important; }
+.detail-planned {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 12px; padding: 10px 12px;
+  background: var(--blue-soft); border: 1px solid var(--blue-line); border-radius: var(--r-md);
+  font-size: 13.5px; color: var(--text-2);
+}
+.detail-planned b { color: var(--text); font-weight: 600; }
+.detail-planned-emoji { font-size: 15px; line-height: 1; }
+.detail-planned.is-overdue { background: var(--danger-soft); border-color: var(--danger-line); }
+.detail-planned-tag, .place-item-planned em {
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--r-pill);
+  background: var(--danger-soft); border: 1px solid var(--danger-line);
+  font-size: 10.5px; font-weight: 700; font-style: normal; letter-spacing: 0.4px; text-transform: uppercase; color: var(--danger);
+}
+.place-item-foot { flex-wrap: wrap; row-gap: 4px; }
+.place-item-planned {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-2); white-space: nowrap;
+}
+.place-item-planned em { padding: 0 6px; font-size: 9.5px; }
+.detail-actions .btn-share .ic { font-size: 15px; }
+@media (max-width: 480px) {
+  .detail-actions .btn-share, .detail-actions .btn-delete { padding: 0 12px; }
+}
+
 /* ── ROUTENPLANER ── */
 .route-section {
   margin-top: 20px; padding: 16px;
@@ -816,65 +841,14 @@ button.detail-hero:hover img { transform: scale(1.03); }
 .lightbox-close:hover { background: rgba(255,255,255,0.18); }
 
 /* ═════════ BREITEN-ANPASSUNGEN ═════════
-   Kopfleiste: Suche braucht mind. 180 px. Deshalb werden die Knöpfe stufenweise
-   zu reinen Icons (Route/Clans: route.css, clans.css), ab 1024 px zweizeilig. */
-@media (max-width: 1600px) {
-  .btn-tutorial .btn-label, .btn-logout .btn-label {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-  }
-  .btn-tutorial, .btn-logout { width: 38px; padding: 0; }
-}
-@media (max-width: 1280px) {
-  .header-right .preview-badge { display: none; } /* Banner darunter sagt dasselbe */
-  .city-search-wrap { width: 280px; }
-  .map-switch-btn .ic { display: none; }
-}
-/* Einzeilig + eng: Benutzer-Badge nur als Avatar (Name steht im Tooltip) */
-@media (max-width: 1280px) and (min-width: 1025px) {
-  .user-badge { padding: 0 3px; gap: 0; }
-  .user-badge #headerUsername { display: none; }
-}
+   Die Kopfleiste (Knöpfe, Mehr-Menü, Stufen je Bildschirmbreite) steht in css/header.css. */
 @media (max-width: 1100px) {
-  .btn-add .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .btn-add { width: 38px; padding: 0; }
-  .btn-add .ic { font-size: 18px; }
   .sidebar { width: 300px; }
-}
-/* Ab 1024 px zweizeilig: oben Logo + Knöpfe, darunter Suche + Kartenansicht */
-@media (max-width: 1024px) {
-  .app-header {
-    flex-wrap: wrap; height: auto; row-gap: 8px; column-gap: 12px;
-    padding: 8px var(--sp-4) 10px;
-  }
-  .logo { order: 1; }
-  .user-badge { order: 1; min-width: 0; }
-  .header-right { order: 2; }
-  .header-controls { order: 3; flex: 1 1 100%; justify-content: stretch; }
-  .city-search-wrap { width: auto; flex: 1; }
-}
-@media (max-width: 960px) {
-  #headerUsername { max-width: 90px; }
 }
 
 /* ── HANDY / TABLET HOCHKANT ── */
 @media (max-width: 768px) {
-  .app-header {
-    flex-wrap: wrap; height: auto; row-gap: 8px; column-gap: 10px;
-    padding: 8px 12px 10px;
-  }
-  .btn-menu-toggle { display: inline-flex; order: 0; }
-  .logo { order: 1; font-size: 24px; letter-spacing: 3px; }
-  .header-right { order: 2; gap: 6px; }
-  .header-controls { order: 3; flex: 1 1 100%; gap: 8px; justify-content: stretch; }
-  .city-search-wrap { flex: 1; width: auto; min-width: 120px; }
-  .map-switch-btn { padding: 0 10px; }
-
-  /* Abmelden wandert in die Seitenleiste; der Benutzer bleibt als Avatar neben dem Logo
-     (der volle Name steht im Tooltip und in der Seitenleiste) */
-  .header-right .btn-logout { display: none !important; }
-  .user-badge { padding: 0 3px; gap: 0; }
-  .user-badge #headerUsername { display: none; }
-
+  /* Kopfleiste: siehe css/header.css */
   .preview-banner { justify-content: flex-start; padding: 8px 12px; font-size: 12.5px; }
 
   /* Seitenleiste schiebt sich über die Karte */
@@ -929,19 +903,10 @@ button.detail-hero:hover img { transform: scale(1.03); }
 }
 
 @media (max-width: 480px) {
-  .app-header { padding: 8px 10px 10px; column-gap: 8px; }
-  .logo { font-size: 22px; letter-spacing: 1.5px; }
-  .logo .logo-mark { display: none; }
-  .header-right { gap: 4px; }
-  .btn-tutorial, .btn-add, .btn-menu-toggle { width: 36px; height: 36px; }
-  .btn-login { height: 36px; padding: 0 10px; gap: 6px; }
-  .map-switch-btn { height: 30px; padding: 0 9px; font-size: 12px; }
+
   .detail-stats { grid-template-columns: 1fr 1fr; }
   .detail-stats .stat:first-child { grid-column: 1 / -1; }
   .detail-name { font-size: 30px; }
   .status-btn { font-size: 12.5px; }
 }
-@media (max-width: 370px) {
-  .btn-login .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .btn-login { width: 36px; padding: 0; }
-}
+

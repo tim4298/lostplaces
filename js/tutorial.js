@@ -29,7 +29,7 @@
   // Kleine Strich-Symbole (wie in der App)
   const ICO = {
     funnel: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/></svg>',
-    layers: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>',
+    layers: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
     sun: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
     moon: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     search: '<svg class="lpt-svgi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
@@ -99,7 +99,7 @@
           <div class="lpt-pin w" style="left:92px; top:196px"><span class="lpt-pin-head"><span>🏥</span></span></div>
           <div class="lpt-pin v" style="left:186px; top:206px"><span class="lpt-pin-head"><span>⛪</span></span></div>
           <div class="lpt-cluster lpt-pulse" style="left:150px; top:150px">3</div>
-          <div class="lpt-switch"><span class="lpt-chip on">Karte</span><span class="lpt-chip">Satellit</span><span class="lpt-chip">3D</span></div>
+          <div class="lpt-switch"><span class="lpt-chip on">Karte</span><span class="lpt-chip">Satellit</span></div>
           <div class="lpt-layers">${ICO.layers}</div>
           <div class="lpt-opts">
             <div class="lpt-label">Kartensprache</div>
@@ -285,10 +285,12 @@
         <p>Lostplaces ist deine Karte für verlassene Orte: alte Fabriken, Krankenhäuser, Schlösser, Bunker und vieles mehr.
         Du trägst Orte ein, die du schon besucht hast oder noch besuchen möchtest.</p>
         <ul class="lpt-list">
-          ${li('🗺️', 'Alle deine Orte auf einer Karte – als Straßenkarte, Satellitenbild oder in 3D.')}
+          ${li('🗺️', 'Alle deine Orte auf einer Karte – als Straßenkarte oder Satellitenbild.')}
           ${li('📷', 'Zu jedem Ort Fotos, Notizen, Zustand und Gefahrenhinweise.')}
           ${li('🚗', 'Routen mit Zwischenstopps planen – mit Fahrzeit und Strecke.')}
           ${li('🛡️', 'Mit Freunden im <b>Clan</b> Orte teilen, chatten und abstimmen.')}
+          ${li('📅', 'Im <b>Kalender</b> siehst du besuchte und geplante Orte und Routen.')}
+          ${li('📬', 'In der <b>Inbox</b> landen Nachrichten, Clan-Einladungen und geteilte Orte.')}
         </ul>
         <p class="lpt-note">In ein paar kurzen Schritten zeigen wir dir alles.
         <span class="lpt-hide-touch">Blättern geht auch mit den Pfeiltasten ← →.</span>
@@ -311,10 +313,10 @@
       key: 'Karte', ill: 'map',
       title: 'Die Karte erkunden',
       html: () => `
-        <p>Oben schaltest du die Ansicht um: ${ui('Karte')} ${ui('Satellit')} ${ui('3D')}.</p>
+        <p>Oben schaltest du die Ansicht um: ${ui('Karte')} ${ui('Satellit')}.</p>
         <ul class="lpt-list">
-          ${li('🛰️', '<b>Karte</b> = Straßenkarte, <b>Satellit</b> = Luftbild, <b>3D</b> = Satellitenbild mit Gelände. In 3D kannst du die Karte neigen und drehen.')}
-          ${li('🗂️', '<b>Ebenen-Symbol</b> → Optionen: <b>Kartensprache</b> Deutsch, Englisch oder Original (Landessprache) und <b>Namen anzeigen</b> – blendet Orts- und Ländernamen ein oder aus, auch auf dem Satellitenbild.')}
+          ${li('🛰️', '<b>Karte</b> = Straßenkarte, <b>Satellit</b> = Luftbild.')}
+          ${li('🗂️', '<b>Kartensprache</b>-Knopf (Weltkugel): Deutsch, Englisch oder Original (Landessprache) und <b>Namen anzeigen</b> – blendet Orts- und Ländernamen ein oder aus, auch auf dem Satellitenbild.')}
           ${li('🔍', `Zoomen mit dem Mausrad, mit zwei Fingern oder mit ${ui('+')} ${ui('−')}.`)}
           ${li('📡', `${ui('Mein Standort')} bei den Zoom-Knöpfen zeigt dich als blauen Punkt auf der Karte. Nochmal klicken schaltet ihn aus.`)}
           ${li('🔢', 'Liegen Orte nah beieinander, werden sie zu einem <b>goldenen Kreis mit Zahl</b> zusammengefasst. Ein Klick darauf zoomt hinein.')}
@@ -390,7 +392,7 @@
       key: 'Clans', ill: 'clans',
       title: 'Clans – gemeinsam auf Tour',
       html: () => `
-        <p>Mit Freunden unterwegs? Gründet einen <b>Clan</b>. Den Knopf ${ui('Clans')} siehst du oben, sobald du angemeldet bist.</p>
+        <p>Mit Freunden unterwegs? Gründet einen <b>Clan</b>. Den Knopf ${ui('Clans')} siehst du oben, sobald du angemeldet bist (auf kleinen Bildschirmen im Menü ${ui('⋯')}).</p>
         <ul class="lpt-list">
           ${li('➕', 'Clan gründen und Freunde per <b>Benutzername</b> oder <b>Einladungslink</b> einladen.')}
           ${li('👑', 'Es gibt vier Rollen: <b>Anführer</b>, <b>Vize-Anführer</b>, <b>Veteran</b> und <b>Mitglied</b>.')}
@@ -403,8 +405,7 @@
       key: 'Hell & Dunkel', ill: 'theme',
       title: 'Hell oder dunkel – wie du magst',
       html: () => `
-        <p>Standard ist der dunkle Modus. Mit dem Knopf <b>Sonne/Mond</b> oben – in der Lobby und auf der Karte –
-        schaltest du auf hell um und wieder zurück.</p>
+        <p>Standard ist der dunkle Modus. In der Lobby gibt es oben den Knopf <b>Sonne/Mond</b>, auf der Karte findest du "Heller Modus" / "Dunkler Modus" im Menü ${ui('⋯')} oben rechts.</p>
         <ul class="lpt-list">
           ${li('💾', 'Deine Wahl wird gemerkt – beim nächsten Besuch in diesem Browser ist sie schon eingestellt.')}
           ${li('☀️', 'Tipp: Draußen bei Sonne ist hell oft besser lesbar, abends ist dunkel angenehmer für die Augen.')}

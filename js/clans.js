@@ -39,6 +39,7 @@
     filter:  '<path d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5z"/>',
     search:  '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
+    lock:    '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   };
   function ic(name, cls) { return `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`; }
   // Text sicher ausgeben (escHtml aus app.js; Attribute immer in doppelten Anführungszeichen)
@@ -56,6 +57,13 @@
   };
   const catMap = () => (typeof CATEGORY_ICONS !== 'undefined' && CATEGORY_ICONS) || CAT_FALLBACK;
   const LIST_LABEL = { visited: 'Gemeinsam besucht', wishlist: 'Wollen wir hin' };
+  // Persönliche Markierung pro Clan-Ort (privat: nur man selbst sieht sie – Tabelle clan_place_marks, RLS)
+  const MARKS = {
+    want:  { emo: '📍', label: 'Will ich hin', title: 'Will ich hin' },
+    again: { emo: '🔁', label: 'Nochmal hin', title: 'Nochmal hin – wenn du schon dort warst' },
+    no:    { emo: '🚫', label: 'Will ich nicht', title: 'Will ich nicht hin' },
+  };
+  const MARK_KEYS = ['want', 'again', 'no'];
   const SWATCHES = ['#c8a96e', '#e05c3a', '#5fa877', '#4f8bb8', '#9a7bd1', '#3fb5a8', '#e39a3b', '#d16a9c'];
   const DEFAULT_COLOR = '#c8a96e';
   const safeColor = c => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : DEFAULT_COLOR);
@@ -131,6 +139,8 @@
   const canInvite = () => !!(S.clan && (S.clan.can_invite != null ? S.clan.can_invite : S.clan.invite_code));
 
   /* ═════════ HEADER-KNOPF ═════════ */
+  // Abzeichen = ungelesene Chat-Nachrichten. Clan-Einladungen zählen seit Update 4 NICHT mehr mit –
+  // die zeigt die Inbox (js/inbox.js, #inboxBadge). js/header.js liest .btn-clans .clan-badge aus.
   function decorateButton() {
     document.querySelectorAll('.btn-clans').forEach(btn => {
       if (!btn.querySelector('.clan-btn-ic')) btn.insertAdjacentHTML('afterbegin', ic('users', 'clan-btn-ic'));
@@ -139,14 +149,14 @@
     });
   }
   function updateBadge() {
-    let n = S.invites.length;
+    let n = 0;
     S.clans.forEach(c => { if (!(S.open && S.view === 'clan' && S.clanId === c.id && S.tab === 'chat')) n += Number(c.unread) || 0; });
     document.querySelectorAll('.btn-clans .clan-badge').forEach(b => {
       b.hidden = !n;
-      b.textContent = n > 99 ? '99+' : String(n);
+      b.textContent = n ? (n > 99 ? '99+' : String(n)) : '';
     });
     document.querySelectorAll('.btn-clans').forEach(btn => {
-      btn.title = n ? `Clans – ${S.invites.length ? S.invites.length + ' Einladung(en), ' : ''}${n - S.invites.length} neue Nachricht(en)` : 'Clans';
+      btn.title = n ? `Clans – ${n} neue Nachricht${n === 1 ? '' : 'en'}` : 'Clans';
     });
   }
 
@@ -304,19 +314,14 @@
     elComposer.hidden = true;
     elComposer.innerHTML = '';
 
-    const inv = S.invites.map(i => `
-      <div class="clan-card clan-invite">
-        <span class="clan-dot" style="--clan:${safeColor(i.clan_color)}" aria-hidden="true"></span>
-        <div class="clan-card-main">
-          <div class="clan-card-title">${esc(i.clan_name)}</div>
-          <div class="clan-card-sub">Eingeladen von <b>${esc(i.invited_by)}</b> · ${Number(i.member_count) || 0} Mitglied${Number(i.member_count) === 1 ? '' : 'er'}</div>
-          ${i.description ? `<div class="clan-card-desc">${esc(i.description)}</div>` : ''}
-        </div>
-        <div class="clan-card-actions">
-          <button class="btn btn-primary btn-sm" data-act="invite-accept" data-id="${esc(i.id)}">${ic('check')}Annehmen</button>
-          <button class="btn btn-ghost btn-sm" data-act="invite-decline" data-id="${esc(i.id)}">Ablehnen</button>
-        </div>
-      </div>`).join('');
+    // Offene Einladungen per Benutzername: nur ein Hinweis – annehmen/ablehnen geht in der Inbox
+    const nInv = S.invites.length;
+    const invHint = nInv ? `
+      <button class="clan-inbox-hint" data-act="open-inbox">
+        <span class="clan-inbox-hint-ic" aria-hidden="true">${ic('mail')}</span>
+        <span class="clan-inbox-hint-text">Du hast <b>${nInv}</b> Clan-Einladung${nInv === 1 ? '' : 'en'} – <u>in der Inbox ansehen</u></span>
+        <span class="clan-card-chev" aria-hidden="true">›</span>
+      </button>` : '';
 
     const list = S.clans.map(c => `
       <button class="clan-card clan-card-btn" data-act="open-clan" data-id="${esc(c.id)}">
@@ -343,6 +348,7 @@
     elBody.innerHTML = `
       <div class="clan-home">
         ${errorMsg ? `<div class="clan-alert">${esc(errorMsg)}</div>` : ''}
+        ${invHint}
         <section class="clan-section">
           <h3 class="clan-h3">${ic('users')}Meine Clans</h3>
           ${!S.loaded ? '<div class="clan-loading"><span class="clan-spinner"></span>Wird geladen…</div>'
@@ -354,10 +360,6 @@
                </div>`}
           ${S.clans.length ? `<div class="clan-row-tools">${mapToggleHtml()}</div>` : ''}
         </section>
-        ${S.invites.length ? `<section class="clan-section clan-invites">
-          <h3 class="clan-h3">${ic('mail')}Clans, die dich eingeladen haben <span class="clan-count-pill">${S.invites.length}</span></h3>
-          ${inv}
-        </section>` : ''}
         <section class="clan-section clan-home-actions">
           <div class="clan-home-btns">
             <button class="btn ${form === 'create' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-act="home-form" data-form="create" aria-expanded="${form === 'create'}">${ic('plus')}Clan gründen</button>
@@ -733,10 +735,26 @@
   }
 
   function filterState(list) {
-    if (!S.placeFilter[list]) S.placeFilter[list] = { q: '', cats: [], by: [], open: false };
+    if (!S.placeFilter[list]) S.placeFilter[list] = { q: '', cats: [], by: [], marks: [], open: false };
     return S.placeFilter[list];
   }
-  function filterCount(f) { return f.cats.length + f.by.length; }
+  function filterCount(f) { return f.cats.length + f.by.length + f.marks.length; }
+
+  // Auswahl „Meine Markierung“ (privat). attrs: zusätzliche data-Attribute für die Knöpfe.
+  function markHtml(current, attrs, act) {
+    return `<div class="clan-mark" role="group" aria-label="Meine Markierung – nur für dich sichtbar">
+        <span class="clan-mark-lbl" title="Nur du siehst deine Markierung">${ic('lock')}Für mich:</span>
+        ${MARK_KEYS.map(k => `<button type="button" class="clan-mark-btn is-${k} ${current === k ? 'active' : ''}" ${act}="${k}" ${attrs}
+            aria-pressed="${current === k}" title="${esc(MARKS[k].title)}${current === k ? ' (nochmal klicken: entfernen)' : ''}">
+            <span aria-hidden="true">${MARKS[k].emo}</span>${esc(MARKS[k].label)}</button>`).join('')}
+      </div>`;
+  }
+
+  // Markierung speichern (eine oder mehrere Zeilen desselben Ortes) und lokal übernehmen
+  async function setMarks(ids, mark, clanId) {
+    await Promise.all(ids.map(id => rpc('set_clan_place_mark', { p_clan_place: id, p_mark: mark })));
+    if (S.clan && S.clan.id === clanId) (S.clan.places || []).forEach(cp => { if (ids.includes(cp.id)) cp.my_mark = mark; });
+  }
 
   function renderPlaces(list) {
     const items = (S.clan.places || []).filter(p => p.list === list);
@@ -762,6 +780,8 @@
         <div class="clan-seg">${cats.map(c => chip('cat', c, catIcon(c) + ' ' + esc(c), f.cats.includes(c))).join('') || '<span class="clan-muted">–</span>'}</div>
         <span class="clan-label">Von wem</span>
         <div class="clan-seg">${people.map(p => chip('by', p, ic('user') + esc(p), f.by.includes(p))).join('') || '<span class="clan-muted">–</span>'}</div>
+        <span class="clan-label">Meine Markierung <span class="clan-opt">(nur für dich)</span></span>
+        <div class="clan-seg">${MARK_KEYS.map(k => chip('mark', k, MARKS[k].emo + ' ' + esc(MARKS[k].label), f.marks.includes(k))).join('')}${chip('mark', 'none', 'Ohne Markierung', f.marks.includes('none'))}</div>
         ${n ? `<button class="clan-link-btn clan-fpanel-reset" data-act="cpf-reset">Filter zurücksetzen</button>` : ''}
       </div>` : '';
     elBody.innerHTML = `
@@ -801,6 +821,7 @@
       const cat = pl.category || 'Sonstiges';
       if (f.cats.length && !f.cats.includes(cat)) return false;
       if (f.by.length && !f.by.includes(cp.added_by || 'Unbekannt')) return false;
+      if (f.marks.length && !f.marks.includes(cp.my_mark || 'none')) return false;
       if (q && !(String(pl.name || '').toLowerCase().includes(q) || cat.toLowerCase().includes(q)
         || String(cp.added_by || '').toLowerCase().includes(q))) return false;
       return true;
@@ -823,6 +844,7 @@
                 : `<button class="btn btn-ghost btn-sm" data-act="cp-remove-poll" data-id="${esc(cp.id)}" title="Umfrage „Ort entfernen?“ starten – Anführer oder Vize entscheidet">${ic('trash')}Entfernen vorschlagen</button>`}
             </span>
           </div>
+          ${markHtml(cp.my_mark || null, `data-act="cp-mark" data-id="${esc(cp.id)}"`, 'data-mark')}
         </div>`;
     }).join('');
     box.innerHTML = items.length ? `<div class="clan-cp-list">${cards}</div>`
@@ -1237,17 +1259,10 @@
         break;
       case 'clan-map': startClanMap(S.clanId); break;
 
-      case 'invite-accept':
-        await busy(el, async () => {
-          const clanId = await rpc('respond_invite', { p_invite: d.id, p_accept: true });
-          toast('Willkommen im Clan ✓');
-          await refreshOverview();
-          openClan(clanId);
-        });
-        break;
-      case 'invite-decline':
-        if (!confirm('Einladung ablehnen?')) return;
-        await busy(el, async () => { await rpc('respond_invite', { p_invite: d.id, p_accept: false }); await refreshOverview(); });
+      case 'open-inbox':
+        // Einladungen annehmen/ablehnen: in der Inbox (js/inbox.js)
+        if (typeof window.openInbox === 'function') { closePanel(); window.openInbox(); }
+        else toast('Die Inbox ist gerade nicht verfügbar.', 'error');
         break;
 
       case 'create-clan': {
@@ -1347,13 +1362,32 @@
       case 'cpf-open': { const f = filterState(S.tab); f.open = !f.open; renderPlaces(S.tab); break; }
       case 'cpf-toggle': {
         const f = filterState(S.tab);
-        const arr = d.kind === 'cat' ? f.cats : f.by;
+        const arr = d.kind === 'cat' ? f.cats : d.kind === 'mark' ? f.marks : f.by;
         const i = arr.indexOf(d.val);
         if (i >= 0) arr.splice(i, 1); else arr.push(d.val);
         renderPlaces(S.tab);
         break;
       }
-      case 'cpf-reset': { const f = filterState(S.tab); f.q = ''; f.cats = []; f.by = []; renderPlaces(S.tab); break; }
+      case 'cpf-reset': { const f = filterState(S.tab); f.q = ''; f.cats = []; f.by = []; f.marks = []; renderPlaces(S.tab); break; }
+      case 'cp-mark': {
+        const cp = S.clan && (S.clan.places || []).find(x => x.id === d.id);
+        if (!cp) return;
+        const next = cp.my_mark === d.mark ? null : d.mark;   // aktive Markierung nochmal klicken = entfernen
+        const clanId = S.clanId, tab = S.tab;
+        const hadFocus = document.activeElement === el;
+        await busy(el, async () => {
+          await setMarks([cp.id], next, clanId);
+          if (S.open && S.view === 'clan' && S.clanId === clanId && S.tab === tab) {
+            renderCpList(tab);
+            if (hadFocus) {
+              const b = elBody.querySelector(`[data-act="cp-mark"][data-id="${esc(cp.id)}"][data-mark="${esc(d.mark)}"]`);
+              if (b) b.focus();
+            }
+          }
+          if (S.clanMap && S.clanMap.id === clanId) soon('clanmap', loadClanMap, 300);
+        });
+        break;
+      }
       case 'cp-adopt': adoptPlace(d.key, el); break;
 
       case 'invite-user': {
@@ -1548,8 +1582,39 @@
         ${p.danger ? `<div class="clan-popup-meta clan-popup-danger">⚠ ${esc(p.danger)}</div>` : ''}
         ${p.note ? `<div class="clan-popup-note">${esc(p.note)}</div>` : ''}
         ${o ? `<div class="clan-popup-own ${o.visited ? 'is-visited' : 'is-wish'}">${ic(o.visited ? 'check' : 'bookmark')}${esc(ownNearText(o))}${o.place.name && o.place.name !== p.name ? ` <span class="clan-muted">(„${esc(o.place.name)}“)</span>` : ''}</div>` : ''}
+        ${entry.key && entry.ids && entry.ids.length ? markHtml(entry.mark || null, `data-cmg="${esc(entry.key)}"`, 'data-cmark') : ''}
       </div>`;
   }
+
+  // Markierung im Info-Fenster der Clan-Karte setzen. Leaflet stoppt Klicks im Popup –
+  // deshalb in der Capture-Phase am Dokument abfangen.
+  document.addEventListener('click', async e => {
+    const b = e.target && e.target.closest && e.target.closest('[data-cmark]');
+    if (!b) return;
+    const cm = S.clanMap;
+    const g = cm && cm.groups && cm.groups.get(b.dataset.cmg);
+    if (!g || b.disabled) return;
+    e.preventDefault();
+    e.stopPropagation(); // sonst schließt Leaflet das Info-Fenster, wenn es neu gezeichnet wird
+    const next = g.mark === b.dataset.cmark ? null : b.dataset.cmark;
+    const box = b.closest('.clan-mark');
+    const btns = box ? [...box.querySelectorAll('button')] : [b];
+    btns.forEach(x => { x.disabled = true; });
+    try {
+      await setMarks(g.ids, next, cm.id);
+      g.mark = next;
+      if (S.clanMap === cm && g.marker && g.marker.getPopup()) {
+        g.marker.getPopup().setContent(clanMapPopup(g, cm.clan));
+        const nb = g.marker.getPopup().getElement && g.marker.getPopup().getElement();
+        const f = nb && nb.querySelector(`[data-cmark="${esc(b.dataset.cmark)}"]`);
+        if (f) f.focus();
+      }
+      if (S.open && S.view === 'clan' && S.clanId === cm.id && (S.tab === 'visited' || S.tab === 'wishlist')) renderCpList(S.tab);
+    } catch (err) {
+      btns.forEach(x => { if (x.isConnected) x.disabled = false; });
+      hint('Markierung nicht gespeichert: ' + errText(err));
+    }
+  }, true);
 
   function ensureClanMapBar() {
     let bar = document.getElementById('clanMapBar');
@@ -1619,17 +1684,25 @@
       if (!isFinite(lat) || !isFinite(lng)) return;
       const k = cp.source_place_id ? 's:' + cp.source_place_id : 'c:' + lat.toFixed(5) + ',' + lng.toFixed(5);
       let g = groups.get(k);
-      if (!g) { g = { place: p, lat, lng, lists: [], by: [], companions: [] }; groups.set(k, g); }
+      if (!g) { g = { key: k, place: p, lat, lng, lists: [], by: [], companions: [], ids: [], mark: null }; groups.set(k, g); }
+      g.ids.push(cp.id);
+      if (!g.mark && cp.my_mark) g.mark = cp.my_mark;
       if (!g.lists.includes(cp.list)) g.lists.push(cp.list);
       if (cp.added_by) g.by.push(cp.added_by);
       (cp.companions || []).forEach(x => g.companions.push(x));
     });
+    // Offenes Info-Fenster nach dem Neuladen wieder öffnen (z.B. nach Markierung in der Liste)
+    let reopen = null;
+    if (cm.groups) cm.groups.forEach(g => { if (g.marker && g.marker.isPopupOpen && g.marker.isPopupOpen()) reopen = g.key; });
     cm.layer.clearLayers();
+    cm.clan = clan;
+    cm.groups = groups;
     const bounds = [];
     groups.forEach(g => {
       const cls = g.lists.length > 1 ? 'is-both' : 'is-' + g.lists[0];
       const m = L.marker([g.lat, g.lng], { icon: clanIcon(g.place, clan.color, cls), riseOnHover: true });
-      m.bindPopup(() => clanMapPopup(g, clan), { className: 'clan-popup', maxWidth: 280 });
+      g.marker = m;
+      m.bindPopup(() => clanMapPopup(g, clan), { className: 'clan-popup', maxWidth: 300 });
       m.bindTooltip(esc(g.place.name), { direction: 'top', offset: [0, -30], className: 'lp-tooltip' });
       cm.layer.addLayer(m);
       bounds.push([g.lat, g.lng]);
@@ -1637,6 +1710,7 @@
     cm.count = groups.size;
     cm.loading = false;
     paintClanMapBar();
+    if (reopen && groups.get(reopen)) groups.get(reopen).marker.openPopup();
     if (!cm.fitted && bounds.length) {
       cm.fitted = true;
       if (bounds.length === 1) map.flyTo(bounds[0], Math.max(map.getZoom(), 14), { duration: 0.8 });
@@ -1760,6 +1834,10 @@
   }
 
   window.addEventListener('lp:auth', e => onAuth(e.detail && e.detail.user));
+  // Inbox (js/inbox.js) hat eine Clan-Einladung angenommen/abgelehnt → Clans neu laden
+  const onClansChanged = () => { if (S.uid) soon('overview', refreshOverview, 100); };
+  window.addEventListener('lp:clans-changed', onClansChanged);
+  document.addEventListener('lp:clans-changed', onClansChanged);
   function onAuth(u) {
     if (!u) { reset(); return; }
     if (S.uid === u.uid) { refreshOverview(); processPendingJoin(); return; }

@@ -13,11 +13,7 @@
 
 /* ── Hell/Dunkel-Knöpfe (beide Modi) ── */
 .btn-theme .ic { font-size: 17px; }
-.app-header .btn-theme { width: 38px; padding: 0; }
 .lp-btn.btn-theme { width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
-@media (max-width: 480px) {
-  .app-header .btn-theme { width: 36px; height: 36px; }
-}
 
 /* ── Weicher Übergang beim Umschalten (Klasse setzt theme.js nur kurz,
       bei "Bewegung reduzieren" gar nicht) ── */

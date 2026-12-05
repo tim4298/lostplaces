@@ -43,7 +43,8 @@ const ICON_PATHS = {
   user:     '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   users:    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/>',
   tag:      '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-  repeat:   '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'
+  repeat:   '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  share:    '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'
 };
 function ico(name, extraCls = '') {
   return `<svg class="ic ${extraCls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -61,6 +62,24 @@ function formatDateDe(d) {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : escHtml(d || '');
 }
 
+// ── VORAUSSICHTLICHES BESUCHSDATUM (plannedDate, nur solange der Ort auf der Merkliste ist) ──
+function todayIso() {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+function isIsoDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); }
+// Geplantes Datum, das angezeigt werden soll (sonst '')
+function placePlannedDate(p) { return isPlaceWishlist(p) && isIsoDate(p.plannedDate) ? p.plannedDate : ''; }
+// Überfällig = Datum liegt in der Vergangenheit und der Ort ist noch nicht erledigt
+// (bei "Nochmal hin" gilt er als erledigt, wenn das Besuchsdatum am/nach dem geplanten Tag liegt)
+function isPlannedOverdue(p) {
+  const d = placePlannedDate(p);
+  if (!d || d >= todayIso()) return false;
+  if (isPlaceVisited(p) && isIsoDate(p.date) && p.date >= d) return false;
+  return true;
+}
+window.isPlannedOverdue = isPlannedOverdue;
+
 let places        = [];
 let editingId     = null;
 let pendingPhotos = [];
@@ -75,7 +94,7 @@ let formCompany   = null;   // 'alone' | 'friends' | null (nicht angegeben)
 let formCompanions = [];    // Benutzernamen echter Accounts
 let formCompanionNames = []; // freie Namen (Leute ohne Account)
 
-// Kartenebenen (Karte / Satellit / 3D, Sprache, Namen) kommen aus js/maplayers.js.
+// Kartenebenen (Karte / Satellit, Kartensprache, Namen) kommen aus js/maplayers.js.
 // maxZoom muss hier stehen, weil die Ebenen erst danach hinzukommen (MarkerCluster braucht es).
 const map = L.map('map', { center: [50, 14], zoom: 5, zoomControl: false, minZoom: 3, maxZoom: 19, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1.0 });
 L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -90,7 +109,7 @@ const clusterGroup = L.markerClusterGroup({
 });
 map.addLayer(clusterGroup);
 
-// 'street' | 'satellite' | '3d' – Umsetzung in js/maplayers.js
+// 'street' | 'satellite' – Umsetzung in js/maplayers.js
 function switchLayer(name) { if (window.MapLayers) window.MapLayers.setView(name); }
 
 map.on('click', (e) => {
@@ -179,6 +198,17 @@ function findOwnPlaceNear(lat, lng, meters = 60) {
 }
 window.findOwnPlaceNear = findOwnPlaceNear;
 
+// Alle eigenen Orte (in der Vorschau: die Beispielorte). Bitte nicht direkt verändern.
+function getPlaces() { return places; }
+window.getPlaces = getPlaces;
+try {
+  Object.defineProperty(window, 'places', {
+    configurable: true,
+    get: () => places,
+    set: v => { if (Array.isArray(v)) places = v; }
+  });
+} catch (e) { /* egal */ }
+
 // ── FILTER ──
 // visMode: 'all' = alles zeigen, 'none' = nichts zeigen, 'custom' = Filter aus dem Dropdown.
 // Innerhalb einer Gruppe reicht ein Treffer (ODER), zwischen den Gruppen muss alles passen (UND).
@@ -222,7 +252,7 @@ FILTER_GROUPS.forEach(g => { filterSel[g.key] = new Set(); });
 function placeStatus(p) { return p.status === 'wishlist' ? 'wishlist' : 'visited'; }
 function activeFilterCount() { return FILTER_GROUPS.reduce((n, g) => n + filterSel[g.key].size, 0); }
 
-// Global: wird auch von der 3D-Ansicht (js/maplayers.js) benutzt
+// Global: wird auch von anderen Dateien benutzt (window.isPlaceVisible)
 function isPlaceVisible(place) {
   if (!place) return false;
   if (visMode === 'none') return false;
@@ -411,13 +441,18 @@ function placeItemHtml(p, section) {
   const cond = p.condition ? ` · ${escHtml(CONDITION_LABELS[p.condition] || p.condition)}` : '';
   const warn = p.danger ? `<span class="place-item-warn" title="${escHtml(p.danger)}">${ico('alert')}Gefahr</span>` : '';
   const fav = p.fav ? `<span class="place-item-fav" title="Favorit">${ico('star', 'ic-fill')}</span>` : '';
+  // Voraussichtliches Besuchsdatum nur in der Merkliste
+  const plannedDate = section === 'wishlist' ? placePlannedDate(p) : '';
+  const overdue = plannedDate && isPlannedOverdue(p);
+  const planned = plannedDate
+    ? `<span class="place-item-planned${overdue ? ' is-overdue' : ''}" title="Voraussichtliches Besuchsdatum${overdue ? ' – überfällig' : ''}">📅 geplant: ${formatDateDe(plannedDate)}${overdue ? '<em>überfällig</em>' : ''}</span>` : '';
   return `<div class="place-item status-${p.status === 'wishlist' ? 'wishlist' : 'visited'}${revisit ? ' status-revisit' : ''}${activeCls}" onclick="openDetail('${p.id}')"
       role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDetail('${p.id}')}">
     <div class="place-thumb">${thumb}</div>
     <div class="place-item-body">
       <div class="place-item-name">${escHtml(p.name)}</div>
       <div class="place-item-meta">${escHtml(p.category)}${cond}</div>
-      <div class="place-item-foot">${diffMeter(p.difficulty)}${again}${warn}</div>
+      <div class="place-item-foot">${diffMeter(p.difficulty)}${again}${warn}${planned}</div>
     </div>
     ${fav}
   </div>`;
@@ -491,6 +526,19 @@ function openDetail(id) {
     const names = people.length ? `Mit ${people.join(', ')}` : 'Mit Freunden';
     companyHtml = `<div class="detail-company">${ico('users')}<span>${names} ${verb}</span></div>`;
   }
+  // Voraussichtliches Besuchsdatum (nur solange auf der Merkliste)
+  const plannedDate = placePlannedDate(place);
+  const plannedOverdue = plannedDate && isPlannedOverdue(place);
+  const plannedHtml = plannedDate
+    ? `<div class="detail-planned${plannedOverdue ? ' is-overdue' : ''}"><span class="detail-planned-emoji" aria-hidden="true">📅</span>
+         <span>geplant: <b>${formatDateDe(plannedDate)}</b></span>
+         ${plannedOverdue ? '<span class="detail-planned-tag" title="Das Datum ist vorbei, der Ort steht aber noch auf der Merkliste">überfällig</span>' : ''}
+       </div>`
+    : '';
+  // Teilen (js/inbox.js) – nur eingeloggt, nicht in der Vorschau
+  const canShare = !!window._currentUser && !(typeof previewMode !== 'undefined' && previewMode);
+  const shareBtn = canShare
+    ? `<button class="btn btn-secondary btn-share" onclick="sharePlaceById('${id}')" title="Ort per Nachricht teilen">${ico('share')}Teilen</button>` : '';
 
   document.getElementById('detailBody').innerHTML = `
     ${heroHtml}
@@ -504,12 +552,14 @@ function openDetail(id) {
         <div class="stat"><div class="stat-label">${ico('building')}Zustand</div><div class="stat-value${condText ? '' : ' is-empty'}" title="${condText}">${condText || '–'}</div></div>
         <div class="stat"><div class="stat-label">${ico('calendar')}Besucht am</div><div class="stat-value${dateText ? '' : ' is-empty'}">${dateText || (statusKey === 'wishlist' ? 'Noch nicht' : '–')}</div></div>
       </div>
+      ${plannedHtml}
       ${companyHtml}
       ${moreHtml}
       <div class="detail-section-title">Notizen</div>
       <div class="detail-note">${place.note ? escHtml(place.note) : '<span class="detail-note-empty">Keine Notizen.</span>'}</div>
       <div class="detail-actions">
         <button class="btn btn-secondary btn-edit" onclick="openEditModal('${id}')">${ico('edit')}Bearbeiten</button>
+        ${shareBtn}
         <button class="btn btn-danger btn-delete" onclick="deletePlace('${id}')" title="Ort löschen">${ico('trash')}Löschen</button>
       </div>
       <button class="btn btn-primary btn-block btn-route-here" onclick="planRouteTo('${id}')">${ico('car')}Route hierher planen</button>
@@ -532,6 +582,16 @@ function planRouteTo(placeId) {
   openRoutePlanner({ destinationPlaceId: placeId });
 }
 
+// "Teilen" im Detail-Panel → Inbox (js/inbox.js) öffnet "Neue Nachricht" mit dem Ort als Anhang
+function sharePlaceById(placeId) {
+  if (!requireLogin('Melde dich an, um Orte zu teilen.')) return;
+  const place = places.find(p => p.id === placeId);
+  if (!place) return;
+  if (typeof window.LPInbox?.sharePlace !== 'function') { showHint('Teilen ist gerade nicht verfügbar.'); return; }
+  try { window.LPInbox.sharePlace(JSON.parse(JSON.stringify(place))); }
+  catch (e) { console.error('Teilen fehlgeschlagen:', e); showHint('Teilen hat nicht geklappt.'); }
+}
+
 // Form helpers
 function setDifficulty(n) { formDifficulty = n; document.querySelectorAll('.diff-btn').forEach((btn,i) => btn.classList.toggle('active', i < n)); }
 function toggleFav() { formFav = !formFav; const btn = document.getElementById('btnFav'); btn.textContent = formFav ? 'Favorit' : 'Als Favorit markieren'; btn.classList.toggle('active', formFav); }
@@ -540,7 +600,7 @@ function openAddModal() {
   if (!requireLogin()) return;
   editingId = null; pendingPhotos = []; formFav = false; formDifficulty = 1;
   document.getElementById('modalTitle').textContent = 'Neuen Ort eintragen';
-  ['fieldName','fieldCoords','fieldNote','fieldDanger','fieldDate'].forEach(id => document.getElementById(id).value = '');
+  ['fieldName','fieldCoords','fieldNote','fieldDanger','fieldDate','fieldPlannedDate'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('fieldCategory').value = 'Fabrik';
   document.getElementById('fieldCondition').value = 'Unbekannt';
   document.getElementById('photoPreviewRow').innerHTML = '';
@@ -563,6 +623,8 @@ function openEditModal(id) {
   document.getElementById('fieldNote').value = place.note||'';
   document.getElementById('fieldDanger').value = place.danger||'';
   document.getElementById('fieldDate').value = place.date||'';
+  const plannedField = document.getElementById('fieldPlannedDate');
+  if (plannedField) plannedField.value = isIsoDate(place.plannedDate) ? place.plannedDate : '';
   document.getElementById('fieldCondition').value = place.condition||'Unbekannt';
   document.getElementById('btnFav').textContent = formFav ? 'Favorit' : 'Als Favorit markieren';
   document.getElementById('btnFav').classList.toggle('active', formFav);
@@ -575,6 +637,50 @@ function openEditModal(id) {
   renderClanSlot(place);
   document.getElementById('modalBackdrop').classList.add('open');
 }
+
+// Formular "Ort hinzufügen" mit vorausgefüllten Feldern öffnen (z. B. aus der Inbox: Ort übernehmen).
+// data: Orts-Daten wie in places (name, category, lat, lng, status, revisit, date, plannedDate, difficulty,
+// condition, danger, note, fav, photos, visitedWith, companions, companionNames). Gespeichert wird als NEUER Ort.
+// opts: { title } – Überschrift des Formulars. Rückgabe: true, wenn das Formular offen ist.
+function openAddModalPrefilled(data, opts) {
+  if (!requireLogin('Melde dich an, um den Ort in deine Liste zu übernehmen.')) return false;
+  if (pickingMode) stopPickingLocation();
+  openAddModal();
+  const d = data && typeof data === 'object' ? data : {};
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  document.getElementById('modalTitle').textContent = (opts && opts.title) || 'Ort übernehmen';
+  setVal('fieldName', String(d.name || '').slice(0, 200));
+  setVal('fieldCategory', CATEGORY_ICONS[d.category] ? d.category : 'Sonstiges');
+  const lat = Number(d.lat), lng = Number(d.lng);
+  setVal('fieldCoords', isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? `${lat}, ${lng}` : '');
+  setVal('fieldNote', String(d.note || ''));
+  setVal('fieldDanger', String(d.danger || ''));
+  setVal('fieldDate', isIsoDate(d.date) ? d.date : '');
+  setVal('fieldPlannedDate', isIsoDate(d.plannedDate) ? d.plannedDate : '');
+  setVal('fieldCondition', CONDITION_LABELS[d.condition] ? d.condition : 'Unbekannt');
+  formFav = !!d.fav;
+  const favBtn = document.getElementById('btnFav');
+  favBtn.textContent = formFav ? 'Favorit' : 'Als Favorit markieren';
+  favBtn.classList.toggle('active', formFav);
+  setDifficulty(Math.min(5, Math.max(1, parseInt(d.difficulty, 10) || 1)));
+  // Nur Bilder als data:-URL oder https-Link übernehmen
+  pendingPhotos = (Array.isArray(d.photos) ? d.photos : [])
+    .filter(s => typeof s === 'string' && (/^data:image\/[a-z0-9.+-]+;base64,/i.test(s) || /^https:\/\//i.test(s)));
+  renderPhotoPreview();
+  // Status: ohne Angabe "Möchte ich besuchen"
+  const visited = d.status === 'visited' || (!!d.status && d.status !== 'wishlist');
+  setStatusFlags(visited, d.status === 'wishlist' || (visited && d.revisit === true) || !visited);
+  // Begleiter: Accounts (ohne mich selbst) + freie Namen
+  const me = normalizeUsername(window._currentUser?.username || '');
+  const accs = (Array.isArray(d.companions) ? d.companions : []).map(normalizeUsername).filter(n => n && n !== me);
+  const names = Array.isArray(d.companionNames) ? d.companionNames : [];
+  const company = d.visitedWith === 'alone' || d.visitedWith === 'friends' ? d.visitedWith
+    : (accs.length || names.length ? 'friends' : null);
+  setCompany(company, company === 'friends' ? [...new Set(accs)] : [], company === 'friends' ? names : []);
+  updateCoordHint();
+  return true;
+}
+window.openAddModalPrefilled = openAddModalPrefilled;
 
 // Clan-Bereich am Ende des Formulars – Inhalt baut js/clans.js
 function renderClanSlot(placeOrNull) {
@@ -602,6 +708,8 @@ function setStatusFlags(visited, wish) {
   set('btnWishlist', formWish, 'active-wishlist');
   // Persönliche Felder nur, wenn "Besucht" dabei ist (Eingaben bleiben beim Umschalten erhalten)
   document.querySelectorAll('.personal-only').forEach(el => { el.hidden = !formVisited; });
+  // Voraussichtliches Besuchsdatum nur, solange "Möchte ich besuchen" an ist
+  document.querySelectorAll('.wish-only').forEach(el => { el.hidden = !formWish; });
   const note = document.getElementById('personalHiddenNote');
   if (note) note.hidden = formVisited;
   if (!formVisited) closeCompanionSuggest();
@@ -843,6 +951,7 @@ async function savePlace() {
   const note = document.getElementById('fieldNote').value.trim();
   const danger = document.getElementById('fieldDanger').value.trim();
   const date = document.getElementById('fieldDate').value;
+  const plannedDate = document.getElementById('fieldPlannedDate')?.value || '';
   const condition = document.getElementById('fieldCondition').value;
   const coordText = document.getElementById('fieldCoords').value.trim();
   const coords = readCoordinates(coordText);
@@ -876,10 +985,13 @@ async function savePlace() {
       placeData.companionNames = formCompany === 'friends' ? [...formCompanionNames] : [];
       if (formWish) placeData.revisit = true;
     }
+    // Voraussichtliches Besuchsdatum nur mit "Möchte ich besuchen"
+    if (formWish && isIsoDate(plannedDate)) placeData.plannedDate = plannedDate;
     // Nur "Möchte ich besuchen": persönliche Felder gar nicht speichern (auch alte Werte weg)
     const strip = obj => {
       if (!formVisited) ['date', 'visitedWith', 'companions', 'companionNames'].forEach(k => delete obj[k]);
       if (!(formVisited && formWish)) delete obj.revisit;
+      if (!(formWish && isIsoDate(plannedDate))) delete obj.plannedDate;
       return obj;
     };
     if (editingId) {
@@ -912,6 +1024,9 @@ async function savePlace() {
   try { await window.LPClans?.onPlaceSaved?.(savedPlace); }
   catch (e) { console.error('Clan-Freigabe fehlgeschlagen:', e); }
   const wasEditing = editingId;
+  // Für Kalender, Inbox (Begleiter-Vorschläge) usw.
+  try { window.dispatchEvent(new CustomEvent('lp:place-saved', { detail: { place: savedPlace, isNew: !wasEditing } })); }
+  catch (e) { console.error('lp:place-saved:', e); }
   closeModal(); renderSidebar();
   if (wasEditing) openDetail(wasEditing);
 }
@@ -924,10 +1039,11 @@ async function deletePlace(id) {
   places = places.filter(p => p.id !== id);
   removeMarker(id);
   closeDetail(); renderSidebar();
+  window.dispatchEvent(new CustomEvent('lp:place-deleted', { detail: { id } }));
 }
 
 function handlePhotoUpload(e) { Array.from(e.target.files).forEach(file => { const reader = new FileReader(); reader.onload = ev => { pendingPhotos.push(ev.target.result); renderPhotoPreview(); }; reader.readAsDataURL(file); }); e.target.value = ''; }
-function renderPhotoPreview() { document.getElementById('photoPreviewRow').innerHTML = pendingPhotos.map((src,i) => `<div class="photo-preview-item"><img src="${src}" alt="Vorschau"/><button class="photo-remove" onclick="removePhoto(${i})" aria-label="Foto entfernen" title="Foto entfernen">${ico('x')}</button></div>`).join(''); }
+function renderPhotoPreview() { document.getElementById('photoPreviewRow').innerHTML = pendingPhotos.map((src,i) => `<div class="photo-preview-item"><img src="${escHtml(src)}" alt="Vorschau"/><button class="photo-remove" onclick="removePhoto(${i})" aria-label="Foto entfernen" title="Foto entfernen">${ico('x')}</button></div>`).join(''); }
 function removePhoto(i) { pendingPhotos.splice(i,1); renderPhotoPreview(); }
 
 function openLightbox(placeId, idx) { const place = places.find(p => p.id===placeId); if (!place||!place.photos) return; document.getElementById('lightboxImg').src = place.photos[idx]; document.getElementById('lightbox').classList.add('open'); }

@@ -44,11 +44,12 @@ html[data-theme="light"] {
 /* ── Header-Knopf ── */
 .btn-clans { position: relative; }
 .btn-clans .clan-btn-ic { font-size: 17px; }
+/* Zahl = ungelesene Chat-Nachrichten (Einladungen zeigt seit Update 4 die Inbox) */
 .clan-badge {
   position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--r-pill); background: var(--clan-badge-bg); color: var(--clan-badge-ink);
-  font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: 0;
+  font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: 0; pointer-events: none;
   box-shadow: 0 0 0 2px var(--surface);
 }
 .clan-badge[hidden] { display: none; }
@@ -227,7 +228,6 @@ html[data-theme="light"] {
 .clan-card-desc { margin-top: 6px; font-size: 13px; color: var(--text-2); }
 .clan-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .clan-card-chev { font-size: 22px; color: var(--muted); line-height: 1; }
-.clan-invite { border-color: var(--accent-line); background: var(--accent-soft); }
 .clan-unread {
   min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--r-pill);
   display: inline-flex; align-items: center; justify-content: center;
@@ -497,7 +497,6 @@ html[data-theme="light"] {
   border-radius: var(--r-pill); background: var(--clan-badge-bg); color: var(--clan-badge-ink);
   font-size: 10.5px; font-weight: 700; letter-spacing: 0; line-height: 1;
 }
-.clan-invites .clan-h3 { color: var(--text); }
 
 /* Clan-Liste: "Clan gründen" / "Mit Link beitreten" erst auf Klick */
 .clan-home-btns { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -576,11 +575,42 @@ html[data-theme="light"] {
 /* Während die Clan-Karte läuft, überdeckt der Auswahl-Hinweis den Balken nicht */
 body.clan-map-active .pick-overlay { top: 70px; }
 
-/* ═════════ BREITEN ═════════ */
-@media (max-width: 1600px) {
-  .btn-clans .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .btn-clans { width: 38px; padding: 0; }
+/* ═════════ UPDATE 4 ═════════ */
+/* Hinweis auf offene Clan-Einladungen (annehmen/ablehnen in der Inbox) */
+.clan-inbox-hint {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 16px; padding: 10px 12px;
+  text-align: left; cursor: pointer; font-size: 13.5px; color: var(--text);
+  background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--r-md);
+  transition: background var(--t-fast), border-color var(--t-fast);
 }
+.clan-inbox-hint:hover { border-color: var(--accent); }
+.clan-inbox-hint:focus-visible { outline: none; box-shadow: var(--ring); }
+.clan-inbox-hint-ic { display: inline-flex; color: var(--accent); font-size: 18px; flex-shrink: 0; }
+.clan-inbox-hint-text { flex: 1; min-width: 0; }
+.clan-inbox-hint-text u { text-decoration-color: var(--accent-line); text-underline-offset: 2px; }
+
+/* Persönliche Markierung pro Clan-Ort (privat) */
+.clan-mark { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; padding: 0 2px; }
+.clan-mark-lbl { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-right: 2px; }
+.clan-mark-lbl .ic { font-size: 12px; }
+.clan-mark-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; cursor: pointer;
+  border-radius: var(--r-pill); border: 1px solid var(--border); background: transparent; color: var(--text-2);
+  font-size: 12px; font-weight: 600; line-height: 1;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.clan-mark-btn > span { font-size: 12px; }
+.clan-mark-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.clan-mark-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.clan-mark-btn:disabled { opacity: 0.6; cursor: default; }
+.clan-mark-btn.is-want.active  { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.clan-mark-btn.is-again.active { background: var(--blue-soft);   border-color: var(--blue-line);   color: var(--blue); }
+.clan-mark-btn.is-no.active    { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+.clan-popup-body .clan-mark { margin-top: 8px; padding: 6px 0 0; border-top: 1px solid var(--border); }
+.clan-popup-body .clan-mark-btn { height: 26px; padding: 0 8px; }
+
+/* ═════════ BREITEN ═════════ */
+/* Breite/Beschriftung des Clans-Knopfs regelt seit Update 4 css/header.css */
 @media (max-width: 768px) {
   .clan-overlay { padding: 0; align-items: stretch; }
   .clan-panel { width: 100%; height: 100%; max-height: none; border-radius: 0; border: none; }
@@ -596,18 +626,19 @@ body.clan-map-active .pick-overlay { top: 70px; }
   .clan-sheet { width: 100%; max-height: 92%; border-radius: var(--r-lg) var(--r-lg) 0 0; border-bottom: none; }
   .clan-sheet-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
   .clan-card { flex-wrap: wrap; }
-  .clan-invite .clan-card-actions { width: 100%; justify-content: flex-end; }
   .clan-toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
   .clan-head-map { width: 36px; height: 36px; padding: 0; justify-content: center; }
   .clan-head-map span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .clan-map-bar { left: 10px; right: 10px; transform: none; max-width: none; border-radius: var(--r-lg); }
   .clan-map-bar-text { flex: 1; }
+  .clan-mark-btn, .clan-popup-body .clan-mark-btn { height: 32px; padding: 0 10px; }
 }
 @media (max-width: 480px) {
-  .btn-clans { width: 36px; height: 36px; }
   .clan-member-actions { width: 100%; padding-left: 44px; }
   .clan-row-tools .clan-spacer { display: none; }
   .clan-map-bar-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .clan-map-bar-btn { width: 34px; padding: 0; justify-content: center; }
   .clan-map-bar-sub { white-space: normal; }
+  .clan-cp .clan-mark-lbl { flex-basis: 100%; }
+  .clan-mark-btn, .clan-popup-body .clan-mark-btn { padding: 0 8px; font-size: 11.5px; }
 }
