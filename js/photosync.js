@@ -16,6 +16,14 @@
 //   • Abgleich: beim Login, alle 30 s solange sichtbar, bei lp:places-loaded / lp:place-saved / lp:photos-changed,
 //     sofort nach einem Anstoß eines anderen eigenen Geräts (Supabase Realtime Broadcast, Kanal pro Benutzer).
 //
+// DM-Bilder auf allen eigenen Geräten (Erweiterung b):
+//   • Das Gerät, das ein DM-Bild als Empfänger holt, leitet es sofort als Geräte-Übertragung an die anderen
+//     freigegebenen Geräte weiter (forwardToDevices; gilt auch für ohne Autosave gespeicherte Clan-Bilder).
+//     Geräte-Übertragungen tragen owner_kind/owner_ref (Art des Fotos beim Absender-Gerät) → das Zielgerät legt
+//     sie wieder als 'dm'/'clan' ab, das Aufräumen verwaister EIGENER Fotos (cleanupOrphans) lässt sie in Ruhe.
+//   • Fehlt einem Gerät ein Bild, dessen Übertragung schon abgeholt/abgelaufen ist: locate() fragt den Server
+//     (photo_have_elsewhere), ob ein anderes eigenes Gerät es hat, und fordert es per photo_request an.
+//
 // iOS Live Photos: lassen sich im Browser nicht als solche erkennen (es kommt nur das Standbild an) – nichts gebaut.
 //
 // Schnittstelle: window.PhotoSync (siehe Briefing Update 5) + Extras: devicePrompt, answerPrompt, sendToUserRefs,
@@ -181,6 +189,9 @@
       dmMessageId: t.dm_message_id != null ? t.dm_message_id : null,
       clanMessageId: t.clan_message_id != null ? t.clan_message_id : null,
       clanPlaceId: t.clan_place_id || null,
+      // nur bei Geräte-Übertragungen: wie das Foto beim Absender-Gerät abgelegt ist ('own'|'dm'|'clan') + Verweis
+      ownerKind: ['own', 'dm', 'clan'].includes(t.owner_kind) ? t.owner_kind : null,
+      ownerRef: t.owner_ref != null ? String(t.owner_ref) : null,
       createdAt: t.created_at || null, expiresAt: t.expires_at || null,
       path: t.path || (sender ? sender + '/' + id : null),
     };
@@ -281,6 +292,7 @@
       // Fotos, die auf dieses Gerät warten (Übertragung unterwegs + angefragt, aber noch von niemandem geschickt)
       waiting: (Number(d.waiting_transfers) || 0) + (Number(d.waiting_requests) || 0),
     })).filter(d => d.id);
+    S.devicesAt = Date.now();
     const me = S.devices.find(d => d.id === DEVICE_ID);
     if (me) { S.enabled = me.enabled; S.decided = me.decided; S.deviceName = me.name; }
     S.otherEnabled = S.devices.filter(d => d.id !== DEVICE_ID && d.enabled).length;
@@ -298,12 +310,21 @@
     const mime = normMime(blob.type);
     if (!OK_MIME.includes(mime)) throw new Error('Dieses Bildformat kann nicht übertragen werden.');
     if (blob.size > MAX_BYTES) throw new Error('Das Foto ist zu groß (max. 15 MB).');
+    // Geräte-Übertragung: Art des Fotos (own/dm/clan) + Verweis mitschicken, damit das Zielgerät es genauso
+    // ablegt (sonst hielte es ein DM-/Clan-Bild für ein verwaistes eigenes Foto und würde es aufräumen).
+    let owner = null, ownerRef = null;
+    if (target.kind === 'device' && typeof ps.getMeta === 'function') {
+      let m = null;
+      try { m = await ps.getMeta(photoId); } catch (e) { m = null; }
+      owner = m && ['own', 'dm', 'clan'].includes(m.owner) ? m.owner : 'own';
+      ownerRef = m && m.ref != null ? String(m.ref).slice(0, 80) : null;
+    }
     let r;
     try {
       r = await rpc('photo_begin_transfer', {
         p_kind: target.kind, p_photo: photoId, p_mime: mime, p_size: blob.size,
         p_to_user: target.user || null, p_to_device: target.device || null, p_clan: target.clan || null,
-        p_sender_device: DEVICE_ID,
+        p_sender_device: DEVICE_ID, p_owner: owner, p_owner_ref: ownerRef,
       });
     } catch (e) {
       const t = errText(e);
@@ -403,7 +424,7 @@
     if (info && info.path && info.photoId) return info;
     // Tabelle photo_transfers ist per RLS für Sender, Empfänger und Clan-Mitglieder lesbar (liefert Pfad + Foto-ID)
     const { data, error } = await sb().from('photo_transfers')
-      .select('id,sender,sender_device,photo_id,kind,to_device,clan_id,dm_message_id,clan_message_id,clan_place_id,mime,size_bytes,status,created_at,expires_at,path')
+      .select('id,sender,sender_device,photo_id,kind,to_device,clan_id,dm_message_id,clan_message_id,clan_place_id,mime,size_bytes,status,created_at,expires_at,path,owner_kind,owner_ref')
       .eq('id', transferId).maybeSingle();
     if (error) throw error;
     if (data) normTransfer(data);
@@ -436,7 +457,9 @@
     }
   }
 
-  // Übertragung herunterladen und lokal speichern. opts: { owner, ref, newId (true → neue id), photoId (bekannte) }
+  // Übertragung herunterladen und lokal speichern. opts: { owner, ref, newId (true → neue id), photoId (bekannte),
+  //   keep (true → NICHT als abgeholt melden, z. B. Vorschlags-Fotos: das erledigt inbox_respond_suggestion) }
+  // Ohne opts.owner gilt: Geräte-Übertragung → owner/ref wie beim Absender-Gerät (owner_kind/owner_ref), sonst die Art.
   function fetchTransfer(transferId, opts) {
     const key = String(transferId) + (opts && opts.newId ? ':new' : '');
     if (S.fetching.has(key)) return S.fetching.get(key);
@@ -451,11 +474,13 @@
     let info = null;
     try { info = await transferInfo(transferId); } catch (e) { console.warn('Übertragung nicht gefunden:', e); }
     const photoId = (info && info.photoId) || opts.photoId || null;
-    const owner = opts.owner || (info && info.kind === 'device' ? 'own' : info && info.kind) || 'own';
-    const meta = { mime: (info && info.mime) || undefined, owner, ref: opts.ref != null ? opts.ref : null, createdAt: new Date().toISOString() };
+    const isDev = !!info && info.kind === 'device';
+    const owner = opts.owner || (isDev ? (info.ownerKind || 'own') : info && info.kind) || 'own';
+    const ref = opts.ref != null ? opts.ref : (isDev && !opts.owner ? info.ownerRef : null);
+    const meta = { mime: (info && info.mime) || undefined, owner, ref: ref != null ? ref : null, createdAt: new Date().toISOString() };
     // Schon da? (z. B. für die Anzeige im Chat geladen) → nicht nochmal herunterladen
     if (photoId && await ps.has(photoId).catch(() => false)) {
-      if (!opts.newId) { if (isReceiver(info)) markDone(transferId); return photoId; }
+      if (!opts.newId) { if (isReceiver(info) && !opts.keep) markDone(transferId); return photoId; }
       const blob = await ps.getBlob(photoId);
       if (blob) {
         const nid = uuid();
@@ -481,8 +506,109 @@
       && ownPhotoIds().includes(String(photoId).toLowerCase());
     const id = opts.newId || !photoId || foreignOwnId ? uuid() : photoId;
     await ps.putBlob(id, blob, Object.assign(meta, { mime }));
-    if (isReceiver(info)) markDone(transferId);
+    if (isReceiver(info) && !opts.keep) markDone(transferId);
+    // DM-Bild (bzw. ohne Clan-Autosave gespeichertes Clan-Bild) gerade als Empfänger geholt → an die anderen
+    // freigegebenen eigenen Geräte weiterleiten (gleiche Foto-ID, owner/ref gehen mit). Bei Clan-Autosave holt
+    // jedes eigene Gerät das Bild selbst aus dem Clan – dort nicht doppelt übertragen.
+    if (!opts.newId && id === photoId && isReceiver(info)
+        && (info.kind === 'dm' || (info.kind === 'clan' && !(S.settings && S.settings.clan_autosave)))) {
+      queueForward(id);
+    }
     return id;
+  }
+
+  /* ═════════ DM-/CLAN-BILDER AN DIE EIGENEN GERÄTE WEITERLEITEN ═════════ */
+  const FWD = { ids: new Set(), timer: null, running: false };
+  function queueForward(id) {
+    if (!isUuid(id) || !S.uid || isPreview()) return;
+    FWD.ids.add(id);
+    clearTimeout(FWD.timer);
+    FWD.timer = setTimeout(flushForward, 1500);
+  }
+  async function flushForward() {
+    if (FWD.running) { FWD.timer = setTimeout(flushForward, 2000); return; }
+    const ids = [...FWD.ids]; FWD.ids.clear();
+    if (!ids.length) return;
+    FWD.running = true;
+    try { await forwardToDevices(ids); } finally { FWD.running = false; }
+  }
+  // Fotos, die dieses Gerät hat, an alle anderen freigegebenen eigenen Geräte schicken (owner/ref aus PhotoStore).
+  // Anders als afterPhotosAdded wird dieses Gerät dabei NICHT automatisch freigegeben. Rückgabe: Anzahl gesendet.
+  async function forwardToDevices(ids) {
+    ids = [...new Set((Array.isArray(ids) ? ids : [ids]).filter(isUuid))];
+    if (!ids.length || !S.uid || isPreview()) return 0;
+    let n = 0;
+    try {
+      if (!S.registered) await register();
+      const targets = (await otherDevices(true)).filter(d => d.enabled);
+      outer: for (const d of targets) {
+        for (const id of ids) {
+          if (limitActive()) break outer;
+          if (wasSent(d.id, id)) continue;
+          try { const r = await sendOne(id, { kind: 'device', device: d.id }); if (r) { markSent(d.id, id); if (!r.already) n++; } }
+          catch (e) { if (!isLimitErr(errText(e))) S.lastError = errText(e); console.warn('Weiterleiten an Gerät fehlgeschlagen:', e); }
+        }
+      }
+      if (n) poke();
+      emit();
+    } catch (e) { console.warn('forwardToDevices:', e); }
+    return n;
+  }
+  // Andere eigene Geräte (gecacht, max. 2 min alt; fresh → neu laden)
+  async function otherDevices(fresh) {
+    if (fresh || !S.devices || Date.now() - (S.devicesAt || 0) > 2 * 60 * 1000) await listDevices();
+    return (S.devices || []).filter(d => d.id !== DEVICE_ID);
+  }
+
+  /* ═════════ FEHLENDES BILD: HAT ES EIN ANDERES EIGENES GERÄT? ═════════ */
+  // Für Bilder, deren Übertragung schon abgeholt/abgelaufen ist (DM-Bilder, gespeicherte Clan-Bilder).
+  // Rückgabe je Foto-ID:
+  //   'here'     = liegt auf diesem Gerät
+  //   'waiting'  = ein anderes eigenes Gerät hat es sicher → angefordert (photo_request), kommt, sobald es online ist
+  //   'maybe'    = keine Aufzeichnung (z. B. > 30 Tage), es gibt aber andere eigene Geräte → trotzdem angefordert
+  //   'disabled' = ein anderes Gerät hat es (evtl.), dieses Gerät ist aber nicht für Fotos freigegeben
+  //   'gone'     = kein eigenes Gerät hat es
+  const LOC = new Map();   // photoId → { st, at }
+  async function locate(photoIds) {
+    const ids = [...new Set((Array.isArray(photoIds) ? photoIds : [photoIds]).filter(isUuid).map(s => String(s).toLowerCase()))];
+    const out = {};
+    if (!ids.length) return out;
+    const ps = store();
+    if (!S.uid || isPreview() || !sb()) { ids.forEach(i => { out[i] = 'gone'; }); return out; }
+    const todo = [];
+    for (const id of ids) {
+      if (ps && await ps.has(id).catch(() => false)) { out[id] = 'here'; LOC.delete(id); continue; }
+      const c = LOC.get(id);
+      if (c && Date.now() - c.at < 60000) out[id] = c.st; else todo.push(id);
+    }
+    if (!todo.length) return out;
+    try { if (!S.registered) await register(); } catch (e) { /* weiter */ }
+    let have = {};
+    try {
+      for (let i = 0; i < todo.length; i += 300) {
+        const r = await rpc('photo_have_elsewhere', { p_device: DEVICE_ID, p_photo_ids: todo.slice(i, i + 300) });
+        if (r && typeof r === 'object') Object.assign(have, r);
+      }
+    } catch (e) { console.warn('photo_have_elsewhere:', e); have = {}; }
+    let others = [];
+    try { others = await otherDevices(false); } catch (e) { others = []; }
+    const ask = [];
+    for (const id of todo) {
+      const h = have[id] || 'unknown';
+      let st = h === 'held' ? 'waiting' : (h === 'unknown' && others.length) ? 'maybe' : 'gone';
+      if (st !== 'gone') { ask.push(id); if (!S.enabled) st = 'disabled'; }
+      out[id] = st;
+      LOC.set(id, { st, at: Date.now() });
+    }
+    // Anfordern: nur freigegebene Geräte (Server-Regel). Ein anderes eigenes Gerät, das das Foto hat,
+    // schickt es beim nächsten Abgleich (Abmilderung). Die Anfrage bleibt bis zu 30 Tage offen.
+    if (ask.length && S.enabled) {
+      try {
+        for (let i = 0; i < ask.length; i += 500) await rpc('photo_request', { p_device: DEVICE_ID, p_photo_ids: ask.slice(i, i + 500) });
+        poke();
+      } catch (e) { console.warn('photo_request:', e); }
+    }
+    return out;
   }
   // Bin ich (dieses Gerät) der Empfänger? Geräte-Übertragungen kommen vom selben Benutzer (anderes Gerät).
   function isReceiver(info) {
@@ -591,8 +717,10 @@
     S.incoming = incoming.length; emit();
     for (const t of incoming) {
       try {
-        const owner = t.kind === 'device' ? 'own' : t.kind;
-        const ref = t.kind === 'dm' ? t.dmMessageId : t.kind === 'clan' ? t.clanId : null;
+        // Geräte-Übertragung: so ablegen wie auf dem Absender-Gerät (DM-/Clan-Bilder bleiben 'dm'/'clan' und
+        // werden damit nicht vom Aufräumen verwaister eigener Fotos erfasst)
+        const owner = t.kind === 'device' ? (t.ownerKind || 'own') : t.kind;
+        const ref = t.kind === 'device' ? t.ownerRef : t.kind === 'dm' ? t.dmMessageId : t.kind === 'clan' ? t.clanId : null;
         const id = await fetchTransfer(t.id, { owner, ref, photoId: t.photoId });
         if (id) got++; else S.failed.set(t.id, Date.now() + 30 * 60 * 1000);
       } catch (e) { S.failed.set(t.id, Date.now() + 30 * 60 * 1000); console.warn('Abholen fehlgeschlagen:', e); }
@@ -715,6 +843,7 @@
       incoming: 0, outgoing: 0, lastSync: 0, lastError: '', needsFolder: false, timer: null, soonT: null, lastRegister: 0, limitUntil: 0, limitMsg: '', placesLoadedAt: 0, placesUid: null,
     });
     S.infos.clear(); S.statusCache.clear(); S.failed.clear();
+    S.devicesAt = 0; LOC.clear(); FWD.ids.clear(); clearTimeout(FWD.timer);
     closeSettings(); closeViewer();
     emit();
   }
@@ -1085,5 +1214,7 @@
     answerPrompt,
     showPhoto,
     syncNow: () => sync(),
+    forwardToDevices,      // Fotos dieses Geräts (z. B. gesendete DM-Bilder) an die anderen freigegebenen eigenen Geräte
+    locate,                // fehlende Bilder: hat sie ein anderes eigenes Gerät? (fordert sie dann an)
   };
 })();

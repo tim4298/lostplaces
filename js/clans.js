@@ -759,6 +759,10 @@
         return `<div class="clan-img-card"><span class="clan-spinner" aria-hidden="true"></span><span class="clan-img-size">${st.state === 'loading' ? 'Wird geladen…' : ''}</span></div>`;
       case 'expired':
         return `<div class="clan-img-gone">${ic('image', 'clan-img-ic')}<span>${esc(GONE_NOTE(d.who, d.when))}</span></div>`;
+      case 'waiting': {   // Übertragung abgelaufen, aber ein anderes eigenes Gerät hat das Bild gespeichert → angefordert
+        const tip = (PY() && PY().tipText) || 'Tipp: Schau, dass dein anderes Gerät angemeldet ist – dann wird sofort übertragen.';
+        return `<div class="clan-img-gone clan-img-wait" title="${esc(tip)}"><span class="clan-spinner" aria-hidden="true"></span><span>Wird von deinem anderen Gerät geholt …</span></div>`;
+      }
       case 'error':
         return `<div class="clan-img-card"><span class="clan-img-size">${esc(st.msg || 'Das Bild ließ sich nicht laden.')}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-act="img-retry" data-transfer="${esc(tid)}">${ic('refresh')}Nochmal</button></div>`;
@@ -832,14 +836,28 @@
     }
     // 2) Noch im Zwischenspeicher (24 h)?
     const age = Date.now() - new Date(d.when).getTime();
-    if (isFinite(age) && age > IMG_OLD_MS) { setImg(tid, { state: 'expired' }); return; }
+    if (isFinite(age) && age > IMG_OLD_MS) { await expiredOrWaiting(tid, d); return; }
     let status = null;
     try { status = await limited(() => Y.status(tid)); }
     catch (e) { setImg(tid, { state: 'error', msg: 'Keine Verbindung.' }); return; }
-    if (status === 'expired' || status === 'missing') { setImg(tid, { state: 'expired' }); return; }
+    if (status === 'expired' || status === 'missing') { await expiredOrWaiting(tid, d); return; }
     setImg(tid, { state: 'avail', size: Number(d.size) || 0 });
     // 3) Automatisch speichern (nur fremde Bilder)
     if (S.autosave && !d.mine) await fetchImg(tid, d, true);
+  }
+
+  // Abgelaufen: hat ein anderes eigenes Gerät das Bild gespeichert? Dann anfordern (PhotoSync.locate) und
+  // „Wird von deinem anderen Gerät geholt …“ zeigen, sonst den Platzhaltertext. Kommt es an, prüft
+  // lp:photos-changed die Bilder neu.
+  async function expiredOrWaiting(tid, d) {
+    const Y = PY();
+    if (Y && typeof Y.locate === 'function' && d.photo) {
+      try {
+        const r = await limited(() => Y.locate([d.photo]));
+        if (r && r[String(d.photo).toLowerCase()] === 'waiting') { setImg(tid, { state: 'waiting' }); return; }
+      } catch (e) { /* egal → abgelaufen */ }
+    }
+    setImg(tid, { state: 'expired' });
   }
 
   async function fetchImg(tid, d, silent) {

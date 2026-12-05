@@ -665,6 +665,7 @@ body.clan-map-active .pick-overlay { top: 70px; }
   width: 100%; padding: 8px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.35;
 }
 .clan-img-gone { font-style: italic; overflow-wrap: anywhere; }
+.clan-img-wait { font-style: normal; color: var(--text-2); cursor: help; }
 .clan-img-ic { font-size: 26px; color: var(--accent); }
 .clan-img-size { font-size: 12px; color: var(--text-2); }
 .clan-img-card .btn { max-width: 100%; }

@@ -13,6 +13,9 @@
 // Orts-Anhänge mit data.photoRefs [{transferId, photoId, mime, size}]. Bilder liegen lokal in window.PhotoStore
 // (<img data-photo-id> + PhotoStore.hydrate). Abgelaufene Bilder → Platzhaltertext.
 // Außerdem: Karte „Fotos auch auf dieses Gerät holen?“ (PhotoSync.devicePrompt / answerPrompt, Event lp:photosync).
+// DM-Bilder auf allen eigenen Geräten: fehlt ein Bild und die Übertragung ist schon abgeholt/abgelaufen,
+// fragt PhotoSync.locate, ob ein anderes eigenes Gerät es hat (→ „Wird von deinem anderen Gerät geholt …“).
+// Begleiter-Vorschläge mit Fotos: photoRefs pro Vorschlag (inbox_suggestion_add_photos), Übernehmen holt sie.
 
 (function () {
   /* ═════════ KLEINE HELFER ═════════ */
@@ -136,6 +139,7 @@
     compose: null,          // { to, body, att: { kind:'place'|'route'|'image', data, photoIds, withPhotos, ids } }
     imgGone: new Set(),     // transferIds, die nicht mehr abrufbar sind
     imgBusy: new Set(),     // transferIds, die gerade geprüft/geladen werden
+    imgWait: new Map(),     // transferId → { st: 'waiting'|'disabled', pid } – Bild liegt auf einem anderen eigenen Gerät
     blocked: [], notice: null,
     pendingAccept: null,    // { id, lat, lng, at, seenOpen } – Vorschlag, der gerade übernommen wird
     knownCompanions: new Map(),
@@ -450,8 +454,12 @@
   function suggestionHtml(s) {
     const m = s.meta || {};
     const own = ownNear(m.lat, m.lng);
-    // Fotos liegen nur auf den Geräten der anderen Person – bei Vorschlägen werden keine Fotos mitgeschickt.
+    // Fotos des Ortes kommen als 24-h-Übertragungen mit (photos = gesamt, photos_live = noch abrufbar)
     const bits = [m.category ? `${catIcon(m.category)} ${esc(m.category)}` : '', m.date ? 'besucht am ' + esc(fmtIso(m.date)) : ''].filter(Boolean);
+    const nPh = s.photos | 0, nLive = s.photos_live | 0;
+    const photosLine = nLive > 0
+      ? `<div class="ibx-att-photos">${ic('camera')} ${plural(nLive, 'Foto', 'Fotos')} – ${nLive === 1 ? 'kommt' : 'kommen'} beim Übernehmen mit (24 Stunden abrufbar)</div>`
+      : nPh > 0 ? `<div class="ibx-att-photos">${ic('camera')} ${plural(nPh, 'Foto', 'Fotos')} – nicht mehr abrufbar (älter als 24 Stunden)</div>` : '';
     return `
       <article class="ibx-card ibx-card-sugg">
         <div class="ibx-card-top">
@@ -460,6 +468,7 @@
             <div class="ibx-card-kicker">Begleiter-Vorschlag · ${esc(fmtWhen(s.updated_at || s.created_at))}</div>
             <div><b>${esc(s.from_name)}</b> hat <b>„${esc(s.place_name)}“</b> eingetragen und dich als Begleiter genannt – in deine Liste übernehmen?</div>
             ${bits.length ? `<div class="ibx-card-sub ibx-meta">${bits.map(b => `<span class="ibx-meta-bit">${b}</span>`).join('<span aria-hidden="true">·</span>')}</div>` : ''}
+            ${photosLine}
             ${own ? `<div class="ibx-have">${ic('info')}<span>Du hast diesen Ort schon: <b>${esc(own.name)}</b></span>
               <button class="ibx-link" data-act="show-own" data-id="${esc(own.id)}">Ansehen</button></div>` : ''}
           </div>
@@ -522,13 +531,27 @@
   }
   function imagesHtml(m) {
     const refs = refsOf(m.att_meta || {});
-    const live = refs.filter(r => !S.imgGone.has(r.transferId));
-    const gone = refs.length - live.length;
+    const live = refs.filter(r => !S.imgGone.has(r.transferId) && !S.imgWait.has(r.transferId));
+    const waiting = refs.filter(r => !S.imgGone.has(r.transferId) && (S.imgWait.get(r.transferId) || {}).st === 'waiting').length;
+    const off = refs.filter(r => !S.imgGone.has(r.transferId) && (S.imgWait.get(r.transferId) || {}).st === 'disabled').length;
+    const gone = refs.length - live.length - waiting - off;
     let html = '';
     if (live.length) {
       html += `<div class="ibx-imgs${live.length === 1 ? ' is-one' : ''}">${live.map(r => `
         <button type="button" class="ibx-img" data-act="img-open" data-photo="${esc(r.photoId)}" data-tid="${esc(r.transferId)}" data-mid="${esc(m.id)}" data-exp="${esc(r.expiresAt || '')}" aria-label="Bild groß anzeigen">
           <img alt="Bild" data-photo-id="${esc(r.photoId)}" data-photo-size="thumb" loading="lazy" /></button>`).join('')}</div>`;
+    }
+    // Übertragung schon abgeholt/abgelaufen, aber ein anderes eigenes Gerät hat das Bild → wird angefordert
+    if (waiting) {
+      let tip = TIP_FALLBACK;
+      try { tip = (window.PhotoSync && window.PhotoSync.tipText) || tip; } catch (e) { /* egal */ }
+      html += `<div class="ibx-img-wait"><span class="ibx-spinner" aria-hidden="true"></span><span>
+        <b>${waiting > 1 ? esc(waiting + ' Bilder werden') : 'Wird'} von deinem anderen Gerät geholt …</b>
+        <small>${esc(tip)}</small></span></div>`;
+    }
+    if (off) {
+      html += `<div class="ibx-img-gone">${ic('camera')}<span>${off > 1 ? esc(off + ' Bilder liegen') : 'Das Bild liegt'} auf einem anderen Gerät von dir.
+        Dieses Gerät bekommt keine Fotos – <button type="button" class="ibx-link" data-act="device-settings">Fotos &amp; Geräte</button></span></div>`;
     }
     if (gone || !refs.length) html += `<div class="ibx-img-gone">${ic('camera')}<span>${esc(goneText(m, Math.max(1, gone)))}</span></div>`;
     return html;
@@ -555,6 +578,7 @@
       const sync = window.PhotoSync;
       if (!sync || !todo.length) return;
       let changed = false;
+      const lost = [];     // Übertragung abgeholt/abgelaufen → vielleicht hat ein anderes eigenes Gerät das Bild
       for (const t of todo) {
         S.imgBusy.add(t.tid);
         try {
@@ -563,7 +587,7 @@
           const st = expT && expT < Date.now() ? 'expired' : await sync.status(t.tid);
           let got = null;
           if (st === 'ok') got = await sync.fetch(t.tid, { owner: 'dm', ref: t.mid, photoId: t.pid });
-          if (!got && st !== 'ok') { S.imgGone.add(t.tid); changed = true; }
+          if (!got && st !== 'ok') lost.push(t);
           else if (got) changed = true;
           else {   // abrufbar, aber Laden fehlgeschlagen → beim nächsten Zeichnen erneut versuchen, Spinner weg
             const b = panel.querySelector(`.ibx-img[data-tid="${CSS.escape(t.tid)}"]`);
@@ -571,6 +595,24 @@
           }
         } catch (e) { console.warn('Bild konnte nicht geladen werden:', e); }
         finally { S.imgBusy.delete(t.tid); }
+      }
+      if (lost.length) {
+        // Hat ein anderes eigenes Gerät das Bild? Dann wird es angefordert (photo_request) und kommt,
+        // sobald das Gerät online ist. „Nicht mehr verfügbar“ nur, wenn kein eigenes Gerät es hat.
+        let loc = {};
+        if (typeof sync.locate === 'function') {
+          lost.forEach(t => S.imgBusy.add(t.tid));
+          try { loc = await sync.locate(lost.map(t => t.pid)) || {}; } catch (e) { loc = {}; }
+          finally { lost.forEach(t => S.imgBusy.delete(t.tid)); }
+        }
+        lost.forEach(t => {
+          const st = loc[String(t.pid).toLowerCase()];
+          if (st === 'here') return;                                       // inzwischen da → neu zeichnen zeigt es
+          if (st === 'waiting' || st === 'maybe') S.imgWait.set(t.tid, { st: 'waiting', pid: t.pid });
+          else if (st === 'disabled') S.imgWait.set(t.tid, { st: 'disabled', pid: t.pid });
+          else S.imgGone.add(t.tid);
+        });
+        changed = true;
       }
       if (changed && S.open && S.view === 'thread') rerenderThreadKeepScroll();
     } finally {
@@ -809,6 +851,7 @@
         progress(c.att ? 'Wird gesendet …' : '');
         const r = await rpc('inbox_send', { p_to: to, p_body: body, p_kind: c.att ? c.att.kind : 'text', p_attachment: payload });
         progress('');
+        if (c.att && c.att.kind === 'image') sentImagesToDevices(payload, r);
         S.compose = null;
         if (S.drafts && r && r.partner_id) delete S.drafts[r.partner_id];
         hint(c.att ? 'Gesendet ✓' : 'Nachricht gesendet ✓');
@@ -816,6 +859,19 @@
         loadList();
       } catch (e) { progress(''); fail(errText(e)); }
     });
+  }
+
+  // Gesendete Bilder auch auf die anderen freigegebenen eigenen Geräte bringen (owner 'dm', ref = Nachricht).
+  // Läuft im Hintergrund; fehlt es dort trotzdem, fordert das Gerät es beim Ansehen an (PhotoSync.locate).
+  function sentImagesToDevices(payload, sent) {
+    const ids = refsOf(payload || {}).map(r => r.photoId);
+    if (!ids.length) return;
+    const ps = photoStore(), sync = window.PhotoSync;
+    const mid = sent && sent.id != null ? String(sent.id) : null;
+    Promise.resolve()
+      .then(() => (ps && typeof ps.adopt === 'function' ? ps.adopt(ids, { owner: 'dm', ref: mid }) : null))
+      .then(() => (sync && typeof sync.forwardToDevices === 'function' ? sync.forwardToDevices(ids) : 0))
+      .catch(e => console.warn('Bilder an eigene Geräte:', e));
   }
 
   /* ═════════ BILDER AUSWÄHLEN (Neue Nachricht + Antwortfeld) ═════════ */
@@ -870,7 +926,8 @@
         if (!r.ids.length) { say(r.errs.join(' ') || 'Keine Bilder ausgewählt.', true); return; }
         const payload = await attachmentPayload({ kind: 'image', ids: r.ids }, partner.username,
           t => say(t || 'Wird gesendet …'));
-        await rpc('inbox_send', { p_to: partner.username, p_body: body, p_kind: 'image', p_attachment: payload });
+        const sent = await rpc('inbox_send', { p_to: partner.username, p_body: body, p_kind: 'image', p_attachment: payload });
+        sentImagesToDevices(payload, sent);
         say(r.errs.join(' '), true);
         if (S.drafts) delete S.drafts[partner.id];
         const t = panel.querySelector('#ibxReply'); if (t && body) { t.value = ''; autoGrow(t); }
@@ -1235,10 +1292,25 @@
     const me = normName(S.username);
     const from = normName(r.from_name);
     const others = (Array.isArray(d.companions) ? d.companions : []).map(normName).filter(n => n && n !== me && n !== from);
+    // Mitgeschickte Fotos (24 h abrufbar) als eigene Fotos mit neuen IDs holen. keep: noch nicht als abgeholt
+    // melden – das macht der Server beim Annehmen (inbox_respond_suggestion). So klappt ein zweiter Versuch,
+    // falls das Formular ohne Speichern geschlossen wird.
+    const refs = refsOf({ photoRefs: r.photoRefs });
+    const photoIds = [];
+    let lost = 0;
+    if (refs.length && window.PhotoSync && typeof window.PhotoSync.fetch === 'function') {
+      for (let i = 0; i < refs.length; i++) {
+        hint(`Fotos werden geholt … ${i + 1}/${refs.length}`);
+        try {
+          const nid = await window.PhotoSync.fetch(refs[i].transferId, { owner: 'own', ref: null, newId: true, keep: true, photoId: refs[i].photoId });
+          if (nid) photoIds.push(nid); else lost++;
+        } catch (e) { lost++; console.warn('Foto konnte nicht geholt werden:', e); }
+      }
+    } else lost = refs.length;
     const copy = {
       name: d.name, category: d.category, lat: d.lat, lng: d.lng,
       status: 'visited', date: d.date || '', difficulty: d.difficulty, condition: d.condition,
-      danger: d.danger || '', note: d.note || '', photoIds: [],   // Fotos liegen nur auf den Geräten der anderen Person
+      danger: d.danger || '', note: d.note || '', photoIds: photoIds.slice(0, 30),
       visitedWith: 'friends',
       companions: [from].concat(others).filter(Boolean),
       companionNames: Array.isArray(d.companionNames) ? d.companionNames : [],
@@ -1248,6 +1320,7 @@
     closeInbox();
     const ok = window.openAddModalPrefilled(copy, { title: 'Ort übernehmen' });
     if (ok === false) { S.pendingAccept = null; return; }
+    if (lost) hint(lost === 1 ? '1 Foto ist nicht mehr verfügbar (älter als 24 Stunden).' : `${lost} Fotos sind nicht mehr verfügbar (älter als 24 Stunden).`);
   }
 
   async function getAttachment(id) {
@@ -1454,21 +1527,66 @@
     }
     // 2) Begleiter-Accounts benachrichtigen (Server: einmal pro Ort und Person, Blockierungen, Rate-Limit).
     //    Nur bei neuem Ort oder neu hinzugekommenen Account-Begleitern. Gesendet wird nur die Orts-ID –
-    //    der Server liest die Daten selbst aus dem gespeicherten eigenen Ort (Fotos liegen nur auf den Geräten, kommen nicht mit).
+    //    der Server liest die Daten selbst aus dem gespeicherten eigenen Ort. Die Fotos (photoIds) gehen danach als
+    //    24-h-Übertragungen an jeden NEU angelegten Vorschlag (inbox_suggestion_add_photos).
     const me = normName(S.username);
     const comps = companionSet(p, me);
     const before = S.knownCompanions.get(String(p.id));
     S.knownCompanions.set(String(p.id), comps);
     if (p.status !== 'visited' || !comps.size || !p.id) return;
     if (!det.isNew && before && ![...comps].some(n => !before.has(n))) return;
+    let r;
     try {
-      const r = await rpc('inbox_suggest_companions', { p_place: { id: String(p.id) } });
-      const n = r && r.sent | 0;
-      if (n > 0) hint(n === 1 ? 'Begleiter bekommt einen Vorschlag in der Inbox' : `${n} Begleiter bekommen einen Vorschlag in der Inbox`);
+      r = await rpc('inbox_suggest_companions', { p_place: { id: String(p.id) } });
     } catch (err) {
       console.warn('Begleiter-Vorschlag fehlgeschlagen:', err);
       hint('Begleiter-Vorschlag nicht gesendet: ' + errText(err));
+      return;
     }
+    const n = r && r.sent | 0;
+    if (n <= 0) return;
+    const who = n === 1 ? 'Begleiter bekommt einen Vorschlag' : `${n} Begleiter bekommen einen Vorschlag`;
+    // Fotos des Ortes (max. 30) als 24-h-Übertragungen an jeden NEUEN Vorschlag hängen
+    const created = (r && Array.isArray(r.created) ? r.created : []).filter(c => c && isUuid(c.id) && c.to);
+    const photoIds = (Array.isArray(p.photoIds) ? p.photoIds : []).filter(isUuid).slice(0, 30);
+    if (!created.length || !photoIds.length || !photoSync()) { hint(who + ' in der Inbox'); return; }
+    hint(`${who} – Fotos werden mitgeschickt …`);
+    const res = await sendSuggestionPhotos(created, photoIds);
+    if (res.limited) {
+      hint(res.withPhotos
+        ? `${who} in der Inbox – nicht alle mit Fotos: Tagesgrenze für Foto-Übertragungen erreicht (300 Fotos bzw. 300 MB pro Tag).`
+        : `${who} in der Inbox – ohne Fotos: Tagesgrenze für Foto-Übertragungen erreicht (300 Fotos bzw. 300 MB pro Tag).`);
+    } else if (!res.withPhotos) {
+      hint(res.notHere ? `${who} in der Inbox – ohne Fotos (die Fotos sind nicht auf diesem Gerät).` : `${who} in der Inbox – Fotos konnten nicht mitgeschickt werden.`);
+    } else {
+      hint(`${who} in der Inbox (mit ${plural(res.maxPhotos, 'Foto', 'Fotos')}, 24 Stunden abrufbar)`);
+    }
+  }
+
+  // Fotos je Begleiter hochladen (kind 'dm' an genau diese Person) und an den Vorschlag hängen.
+  // Greift die Tagesgrenze, still ohne (weitere) Fotos weitermachen – der Vorschlag selbst ist schon verschickt.
+  const isLimitText = t => /zu viele Fotos übertragen|Zwischenspeicher ist gerade voll/i.test(String(t || ''));
+  async function sendSuggestionPhotos(created, photoIds) {
+    const sync = photoSync();
+    const res = { withPhotos: 0, maxPhotos: 0, limited: false, notHere: false };
+    if (!sync) return res;
+    for (const c of created) {
+      if (res.limited) break;
+      let refs = [];
+      try { refs = await sync.sendToUserRefs(c.to, photoIds); }
+      catch (e) {
+        if (isLimitText(errText(e))) res.limited = true;
+        console.warn('Vorschlags-Fotos hochladen:', e);
+        continue;
+      }
+      if (refs.failed && isLimitText(refs.failed)) res.limited = true;
+      if (!refs.length) { if (refs.skipped) res.notHere = true; continue; }
+      try {
+        const a = await rpc('inbox_suggestion_add_photos', { p_id: c.id, p_transfers: refs.map(x => x.transferId) });
+        res.withPhotos++; res.maxPhotos = Math.max(res.maxPhotos, (a && a.photos) | 0 || refs.length);
+      } catch (e) { console.warn('Fotos an Vorschlag hängen:', e); }
+    }
+    return res;
   }
 
   /* ═════════ ECHTZEIT + ABFRAGE ═════════ */
@@ -1554,7 +1672,7 @@
       summary: { unread: 0, invites: 0, suggestions: 0 },
       convs: [], invites: [], suggestions: [], loaded: false, listError: '',
       partner: null, messages: [], compose: null, blocked: [], notice: null, pendingAccept: null, drafts: {},
-      knownCompanions: new Map(), imgGone: new Set(), imgBusy: new Set(),
+      knownCompanions: new Map(), imgGone: new Set(), imgBusy: new Set(), imgWait: new Map(),
     });
     updateBadge();
   }
@@ -1565,8 +1683,26 @@
   // Foto-Sync (js/photosync.js): Geräte-Frage ein-/ausblenden, Zähler aktualisieren
   let lastPrompt = false;
   window.addEventListener('lp:photosync', () => {
+    // Dieses Gerät wurde für Fotos freigegeben → „liegt auf anderem Gerät“-Bilder neu prüfen (jetzt anforderbar)
+    if (S.imgWait.size && window.PhotoSync && window.PhotoSync.enabled) {
+      let any = false;
+      S.imgWait.forEach((w, tid) => { if (w.st === 'disabled') { S.imgWait.delete(tid); any = true; } });
+      if (any && S.open && S.view === 'thread') soon('imgwait', rerenderThreadKeepScroll, 300);
+    }
     const p = devicePrompt(); if (p === lastPrompt) return; lastPrompt = p;
     updateBadge(); if (S.open && S.view === 'list') { renderTabs(); renderBody(); }
+  });
+  // Ein angefordertes Bild ist vom anderen Gerät angekommen → anzeigen
+  window.addEventListener('lp:photos-changed', () => {
+    if (!S.imgWait.size) return;
+    soon('imgarrived', async () => {
+      const ps = window.PhotoStore; if (!ps || typeof ps.has !== 'function') return;
+      let any = false;
+      for (const [tid, w] of [...S.imgWait]) {
+        if (await ps.has(w.pid).catch(() => false)) { S.imgWait.delete(tid); any = true; }
+      }
+      if (any && S.open && S.view === 'thread') rerenderThreadKeepScroll();
+    }, 400);
   });
   window.addEventListener('lp:places-loaded', () => { if (S.uid) snapshotCompanions(); });
   // Vorschau / Lobby: offenes Fenster schließen
