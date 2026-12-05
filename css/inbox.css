@@ -220,6 +220,16 @@
 .ibx-att-compose { margin: 12px 0 4px; }
 .ibx-check { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; cursor: pointer; }
 .ibx-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.ibx-att-add { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 2px; }
+.ibx-att-add .ic { font-size: 15px; }
+.ibx-picker { margin: 12px 0 2px; padding: 8px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border-strong); }
+.ibx-picker-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.ibx-picker-list { max-height: 240px; overflow-y: auto; }
+.ibx-pick-item span:not(.ibx-pick-emoji) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ibx-pick-item small { color: var(--muted); font-size: 11px; flex-shrink: 0; }
+.ibx-pick-emoji { width: 22px; text-align: center; flex-shrink: 0; }
+.ibx-pick-empty { padding: 10px; font-size: 13px; color: var(--muted); }
+.ibx-attach-btn { flex-shrink: 0; height: 40px; }
 .ibx-warn { display: flex; gap: 6px; align-items: center; margin-top: 8px; color: var(--danger); }
 
 /* ── Antwortfeld ── */

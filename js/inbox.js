@@ -515,6 +515,8 @@
     foot.innerHTML = `
       <div class="ibx-reply-err" role="alert" hidden></div>
       <div class="ibx-reply">
+        <button class="ibx-icon-btn ibx-attach-btn" data-act="attach-in-thread" data-kind="place" aria-label="Ort anhängen" title="Ort anhängen">${ic('pin')}</button>
+        <button class="ibx-icon-btn ibx-attach-btn" data-act="attach-in-thread" data-kind="route" aria-label="Route anhängen" title="Route anhängen">${ic('route')}</button>
         <label class="sr-only" for="ibxReply">Antwort an ${esc(S.partner.username)}</label>
         <textarea id="ibxReply" class="ibx-input ibx-reply-input" rows="1" maxlength="${MAX_BODY}" placeholder="Nachricht schreiben …">${esc(draft)}</textarea>
         <button class="btn btn-primary ibx-send" data-act="send-reply" aria-label="Senden" title="Senden (Enter)">${ic('send')}</button>
@@ -525,12 +527,49 @@
   function autoGrow(ta) { if (!ta) return; ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight + 2) + 'px'; }
 
   /* ═════════ NEUE NACHRICHT ═════════ */
-  function newCompose(att) { S.compose = { to: '', body: '', att: att || null, error: '' }; }
+  function newCompose(att) { S.compose = { to: '', body: '', att: att || null, error: '', picker: null, pickQ: '' }; }
+
+  /* Auswahl-Liste: eigene Orte / gespeicherte Routen zum Anhängen */
+  function pickerItems() {
+    const c = S.compose, q = (c.pickQ || '').trim().toLowerCase();
+    if (c.picker === 'place') {
+      let list = [];
+      try { list = typeof window.getPlaces === 'function' ? (window.getPlaces() || []) : []; } catch (e) { list = []; }
+      list = list.filter(p => p && p.name && (!q || String(p.name).toLowerCase().includes(q)))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name), 'de'));
+      return list.slice(0, 60).map(p => `<button type="button" class="ibx-sug ibx-pick-item" data-act="pick-att" data-id="${esc(p.id)}">
+        <span class="ibx-pick-emoji" aria-hidden="true">${catIcon(p.category)}</span><span>${esc(p.name)}</span>
+        <small>${p.status === 'visited' ? (p.revisit ? 'Nochmal hin' : 'Besucht') : 'Merkliste'}</small></button>`).join('')
+        || `<div class="ibx-pick-empty">${q ? 'Kein Ort gefunden.' : 'Du hast noch keine Orte eingetragen.'}</div>`;
+    }
+    let routes = [];
+    try { routes = window.LPRoutes && typeof window.LPRoutes.list === 'function' ? window.LPRoutes.list() : []; } catch (e) { routes = []; }
+    routes = routes.filter(r => r && (!q || String(r.name || '').toLowerCase().includes(q)));
+    return routes.slice(0, 60).map(r => `<button type="button" class="ibx-sug ibx-pick-item" data-act="pick-att" data-id="${esc(r.id)}">
+      ${ic('route')}<span>${esc(r.name || 'Route')}</span><small>${plural((r.stops || []).length, 'Stopp', 'Stopps')}</small></button>`).join('')
+      || `<div class="ibx-pick-empty">${q ? 'Keine Route gefunden.' : 'Du hast noch keine Routen gespeichert (Routenplaner → „Meine Routen“).'}</div>`;
+  }
+  function pickerHtml() {
+    const c = S.compose;
+    if (!c.picker) {
+      return `<div class="ibx-att-add">
+        <button type="button" class="btn btn-secondary btn-sm" data-act="picker" data-kind="place">${ic('pin')}Ort anhängen</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-act="picker" data-kind="route">${ic('route')}Route anhängen</button>
+      </div>`;
+    }
+    return `<div class="ibx-picker">
+      <div class="ibx-picker-head">
+        <input id="ibxPickQ" class="ibx-input" type="search" value="${esc(c.pickQ || '')}" placeholder="${c.picker === 'place' ? 'Ort suchen …' : 'Route suchen …'}" autocomplete="off" />
+        <button type="button" class="ibx-icon-btn ibx-icon-sm" data-act="picker-close" aria-label="Auswahl schließen" title="Schließen">${ic('x')}</button>
+      </div>
+      <div class="ibx-picker-list" id="ibxPickList">${pickerItems()}</div>
+    </div>`;
+  }
 
   function composeHtml() {
     if (!S.compose) newCompose();
     const c = S.compose, a = c.att;
-    let attBox = '';
+    let attBox = a ? '' : pickerHtml();
     if (a) {
       const d = a.data || {};
       if (a.kind === 'place') {
@@ -622,6 +661,7 @@
       try {
         const r = await rpc('inbox_send', { p_to: to, p_body: body, p_kind: c.att ? c.att.kind : 'text', p_attachment: attachmentPayload(c.att) });
         S.compose = null;
+        if (S.drafts && r && r.partner_id) delete S.drafts[r.partner_id];
         hint(c.att ? 'Gesendet ✓' : 'Nachricht gesendet ✓');
         openThread({ id: r.partner_id, username: r.partner });
         loadList();
@@ -716,6 +756,37 @@
         break;
       }
       case 'att-remove': if (S.compose) { S.compose.att = null; saveComposeFields(); renderBody(); } break;
+      case 'picker':
+        if (S.compose) {
+          saveComposeFields(); S.compose.picker = d.kind; S.compose.pickQ = ''; renderBody();
+          setTimeout(() => { const f = panel.querySelector('#ibxPickQ'); if (f) f.focus(); }, 20);
+        }
+        break;
+      case 'picker-close': if (S.compose) { saveComposeFields(); S.compose.picker = null; renderBody(); } break;
+      case 'pick-att': {
+        const c = S.compose; if (!c) break;
+        saveComposeFields();
+        let att = null;
+        if (c.picker === 'place') {
+          let list = [];
+          try { list = window.getPlaces() || []; } catch (err) { list = []; }
+          att = placeAttachment(list.find(p => String(p.id) === String(d.id)));
+        } else {
+          att = routeAttachment(window.LPRoutes && window.LPRoutes.get(d.id));
+          if (!att) hint('Die Route hat keine Stopps.');
+        }
+        if (att) { c.att = att; c.picker = null; c.pickQ = ''; renderBody(); }
+        break;
+      }
+      case 'attach-in-thread':
+        if (S.partner) {
+          saveDraft();
+          const draft = (S.drafts && S.drafts[S.partner.id]) || '';
+          newCompose(); S.compose.to = S.partner.username; S.compose.body = draft; S.compose.picker = d.kind || null;
+          S.view = 'compose'; renderAll();
+          setTimeout(() => { const f = panel.querySelector('#ibxPickQ'); if (f) f.focus(); }, 20);
+        }
+        break;
 
       case 'delete-msg': {
         if (!confirm('Diese Nachricht für dich löschen? Die andere Person sieht sie weiterhin.')) return;
@@ -825,6 +896,10 @@
       if (S.compose) S.compose.body = t.value;
       const c = panel.querySelector('#ibxChars'); if (c) c.textContent = `${t.value.length}/${MAX_BODY}`;
     } else if (t.id === 'ibxReply') autoGrow(t);
+    else if (t.id === 'ibxPickQ' && S.compose) {
+      S.compose.pickQ = t.value;
+      const l = panel.querySelector('#ibxPickList'); if (l) l.innerHTML = pickerItems();
+    }
   }
   function onChange(e) {
     if (e.target.id === 'ibxWithPhotos' && S.compose && S.compose.att) S.compose.att.withPhotos = !!e.target.checked;
@@ -854,6 +929,10 @@
         return;
       }
       if (e.key === 'Escape' && box && !box.hidden) { e.preventDefault(); e.stopPropagation(); closeSuggest(); return; }
+    }
+    if (t.id === 'ibxPickQ') {
+      if (e.key === 'Enter') { e.preventDefault(); const first = panel.querySelector('#ibxPickList [data-act="pick-att"]'); if (first) first.click(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); saveComposeFields(); S.compose.picker = null; renderBody(); return; }
     }
     if (t.id === 'ibxBody' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault(); sendCompose(panel.querySelector('[data-act="send-compose"]'));
@@ -1011,12 +1090,8 @@
   /* ═════════ TEILEN (Schnittstelle für app.js / route.js) ═════════ */
   function placeSize(obj) { try { return JSON.stringify(obj).length; } catch (e) { return Infinity; } }
 
-  function sharePlace(place) {
-    if (isPreview() || !window._currentUser) {
-      if (typeof requireLogin === 'function') requireLogin('Melde dich an, um Orte zu teilen.');
-      return false;
-    }
-    if (!place || typeof place !== 'object' || !place.name) return false;
+  function placeAttachment(place) {
+    if (!place || typeof place !== 'object' || !place.name) return null;
     const photos = (Array.isArray(place.photos) ? place.photos : []).filter(s => typeof s === 'string' && /^data:image\//i.test(s));
     // Begleiter/Persönliches anderer Leute nicht mitschicken
     const data = {
@@ -1026,7 +1101,31 @@
       danger: place.danger || '', note: place.note || '', photos,
     };
     const tooBig = photos.length > 0 && placeSize(data) > MAX_ATTACH;
-    newCompose({ kind: 'place', data, photos: photos.length, withPhotos: photos.length > 0 && !tooBig, tooBig });
+    return { kind: 'place', data, photos: photos.length, withPhotos: photos.length > 0 && !tooBig, tooBig };
+  }
+
+  function routeAttachment(route) {
+    if (!route || typeof route !== 'object') return null;
+    const stops = (Array.isArray(route.stops) ? route.stops : [])
+      .filter(s => s && isFinite(Number(s.lat)) && isFinite(Number(s.lng)))
+      .slice(0, 50).map(s => ({ name: String(s.name || 'Stopp').slice(0, 120), lat: Number(s.lat), lng: Number(s.lng) }));
+    if (!stops.length) return null;
+    const data = {
+      name: route.name || 'Route', status: route.status === 'done' ? 'done' : 'planned', date: route.date || null,
+      stops, distanceKm: route.distanceKm != null ? Number(route.distanceKm) : null,
+      durationMin: route.durationMin != null ? Number(route.durationMin) : null,
+    };
+    return { kind: 'route', data };
+  }
+
+  function sharePlace(place) {
+    if (isPreview() || !window._currentUser) {
+      if (typeof requireLogin === 'function') requireLogin('Melde dich an, um Orte zu teilen.');
+      return false;
+    }
+    const att = placeAttachment(place);
+    if (!att) return false;
+    newCompose(att);
     return openInbox({ view: 'compose' });
   }
 
@@ -1035,17 +1134,9 @@
       if (typeof requireLogin === 'function') requireLogin('Melde dich an, um Routen zu teilen.');
       return false;
     }
-    if (!route || typeof route !== 'object') return false;
-    const stops = (Array.isArray(route.stops) ? route.stops : [])
-      .filter(s => s && isFinite(Number(s.lat)) && isFinite(Number(s.lng)))
-      .slice(0, 50).map(s => ({ name: String(s.name || 'Stopp').slice(0, 120), lat: Number(s.lat), lng: Number(s.lng) }));
-    if (!stops.length) { hint('Die Route hat keine Stopps.'); return false; }
-    const data = {
-      name: route.name || 'Route', status: route.status === 'done' ? 'done' : 'planned', date: route.date || null,
-      stops, distanceKm: route.distanceKm != null ? Number(route.distanceKm) : null,
-      durationMin: route.durationMin != null ? Number(route.durationMin) : null,
-    };
-    newCompose({ kind: 'route', data });
+    const att = routeAttachment(route);
+    if (!att) { hint('Die Route hat keine Stopps.'); return false; }
+    newCompose(att);
     return openInbox({ view: 'compose' });
   }
 
