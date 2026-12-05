@@ -20,6 +20,20 @@ window.isPlaceVisited = isPlaceVisited;
 window.isPlaceWishlist = isPlaceWishlist;
 window.isPlaceRevisit = isPlaceRevisit;
 
+// ── FOTOS ──
+// Fotos liegen nur auf dem Gerät (js/photostore.js). Im Ort steht nur photoIds (uuids, max. 30).
+// Alte Base64-Fotos (p.photos) werden ignoriert und beim nächsten Speichern entfernt.
+const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function placePhotoIds(p) {
+  if (!p || !Array.isArray(p.photoIds)) return [];
+  return [...new Set(p.photoIds.filter(id => typeof id === 'string' && PHOTO_ID_RE.test(id)))].slice(0, MAX_PHOTOS_PER_PLACE);
+}
+window.placePhotoIds = placePhotoIds;
+function photoImg(id, size, alt, extra = '') {
+  return `<img data-photo-id="${escHtml(id)}" data-photo-size="${size}" alt="${escHtml(alt || '')}" ${extra}/>`;
+}
+function hydratePhotos(el) { if (el && window.PhotoStore) window.PhotoStore.hydrate(el); }
+
 // ── UI-ICONS (nur Darstellung, Linien-Icons im Stil der Oberfläche) ──
 const ICON_PATHS = {
   pin:      '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
@@ -82,7 +96,12 @@ window.isPlannedOverdue = isPlannedOverdue;
 
 let places        = [];
 let editingId     = null;
-let pendingPhotos = [];
+let pendingPhotos = [];        // Foto-IDs (PhotoStore) im offenen Formular, in Anzeige-Reihenfolge
+let formAddedPhotos = new Set(); // in diesem Formular neu importierte Fotos (bei Abbrechen wieder löschen)
+let formSyncPhotos  = new Set(); // nach dem Speichern an andere Geräte schicken (neu importiert oder übernommen)
+let photoImporting  = 0;         // laufende Importe (Speichern wartet darauf)
+let formGen         = 0;         // zählt hoch, sobald das Formular geöffnet/geschlossen wird
+const MAX_PHOTOS_PER_PLACE = 30;
 let activeId      = null;
 let formStatus    = 'wishlist'; // abgeleitet: 'visited' sobald "Besucht" angekreuzt (js/clans.js liest das)
 let formVisited   = false;      // Knopf "Besucht"
@@ -242,7 +261,7 @@ const FILTER_GROUPS = [
       { v: 'photos', label: 'Mit Fotos',           icon: 'camera' },
       { v: 'note',   label: 'Mit Notizen',         icon: 'edit' } ],
     test: (p, v) => v === 'danger' ? !!String(p.danger || '').trim()
-                  : v === 'photos' ? !!(p.photos && p.photos.length)
+                  : v === 'photos' ? placePhotoIds(p).length > 0
                   : !!String(p.note || '').trim() }
 ];
 const filterSel = {};
@@ -424,6 +443,7 @@ function renderSidebar() {
   if (visited.length)  { html += `<div class="list-section-title"><span class="list-section-dot dot-visited"></span>Besucht<span class="list-section-count">${visited.length}</span></div>` + visited.map(p => placeItemHtml(p, 'visited')).join(''); }
   if (wishlist.length) { html += `<div class="list-section-title"><span class="list-section-dot dot-wishlist"></span>Möchte ich besuchen<span class="list-section-count">${wishlist.length}</span></div>` + wishlist.map(p => placeItemHtml(p, 'wishlist')).join(''); }
   list.innerHTML = html;
+  hydratePhotos(list);
 }
 
 // section: in welcher Liste der Eintrag gerade steht ('visited' | 'wishlist')
@@ -435,8 +455,9 @@ function placeItemHtml(p, section) {
   const again = revisit
     ? `<span class="place-item-revisit" title="Nochmal hin – steht auch unter „${otherList}“">${ico('repeat')}Nochmal hin</span>` : '';
   const icon = CATEGORY_ICONS[p.category] || DEFAULT_CATEGORY_ICON;
-  const thumb = p.photos && p.photos.length
-    ? `<img src="${escHtml(p.photos[0])}" alt="" loading="lazy" />`
+  const firstPhoto = placePhotoIds(p)[0];
+  const thumb = firstPhoto
+    ? photoImg(firstPhoto, 'thumb', '')
     : `<span class="place-thumb-emoji">${icon}</span>`;
   const cond = p.condition ? ` · ${escHtml(CONDITION_LABELS[p.condition] || p.condition)}` : '';
   const warn = p.danger ? `<span class="place-item-warn" title="${escHtml(p.danger)}">${ico('alert')}Gefahr</span>` : '';
@@ -480,7 +501,7 @@ function openDetail(id) {
   activeId = id; renderSidebar();
   Object.entries(markerMap).forEach(([mid, m]) => m.setIcon(makeIcon(places.find(p=>p.id===mid), mid===id)));
   flyToPlaceBesideDetail(place.lat, place.lng, Math.max(map.getZoom(), 13), { duration: 0.8 });
-  const photos = place.photos || [];
+  const photos = placePhotoIds(place);
   const icon = CATEGORY_ICONS[place.category] || DEFAULT_CATEGORY_ICON;
   const statusKey = place.status === 'wishlist' ? 'wishlist' : 'visited';
   const diff = Math.min(5, Math.max(1, parseInt(place.difficulty, 10) || 1));
@@ -488,7 +509,7 @@ function openDetail(id) {
   // Großes erstes Foto oben (oder Platzhalter mit Kategorie-Symbol)
   const heroHtml = photos.length
     ? `<button class="detail-hero" onclick="openLightbox('${id}',0)" aria-label="Foto vergrößern">
-         <img src="${escHtml(photos[0])}" alt="Foto von ${escHtml(place.name)}" />
+         ${photoImg(photos[0], 'full', 'Foto von ' + place.name)}
          ${photos.length > 1 ? `<span class="detail-hero-count">${ico('camera')}${photos.length} Fotos</span>` : ''}
        </button>`
     : `<div class="detail-hero is-empty status-${statusKey}">
@@ -497,7 +518,7 @@ function openDetail(id) {
        </div>`;
   const moreHtml = photos.length > 1
     ? `<div class="detail-section-title">Weitere Fotos</div>
-       <div class="photo-grid">${photos.slice(1).map((src,i) => `<img src="${escHtml(src)}" alt="Foto ${i+2}" loading="lazy" onclick="openLightbox('${id}',${i+1})" />`).join('')}</div>`
+       <div class="photo-grid">${photos.slice(1).map((pid,i) => photoImg(pid, 'thumb', `Foto ${i+2}`, `onclick="openLightbox('${id}',${i+1})"`)).join('')}</div>`
     : '';
 
   const revisit = isPlaceRevisit(place);
@@ -543,6 +564,7 @@ function openDetail(id) {
   document.getElementById('detailBody').innerHTML = `
     ${heroHtml}
     <div class="detail-content">
+      ${photos.length ? '<div class="ph-perm-slot" data-photo-perm-slot></div>' : ''}
       <div class="detail-kicker"><span class="chip">${icon} ${escHtml(place.category)}</span>${statusChip}${favChip}</div>
       <h2 class="detail-name">${escHtml(place.name)}</h2>
       <div class="detail-coords">${ico('pin')}${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}</div>
@@ -564,6 +586,7 @@ function openDetail(id) {
       </div>
       <button class="btn btn-primary btn-block btn-route-here" onclick="planRouteTo('${id}')">${ico('car')}Route hierher planen</button>
     </div>`;
+  hydratePhotos(document.getElementById('detailBody'));
   document.getElementById('detailBody').scrollTop = 0;
   document.getElementById('detailPanel').classList.add('open');
   document.getElementById('sidebar').classList.remove('open');
@@ -598,7 +621,9 @@ function toggleFav() { formFav = !formFav; const btn = document.getElementById('
 
 function openAddModal() {
   if (!requireLogin()) return;
+  discardFormPhotos();
   editingId = null; pendingPhotos = []; formFav = false; formDifficulty = 1;
+  setPhotoMsg('');
   document.getElementById('modalTitle').textContent = 'Neuen Ort eintragen';
   ['fieldName','fieldCoords','fieldNote','fieldDanger','fieldDate','fieldPlannedDate'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   document.getElementById('fieldCategory').value = 'Fabrik';
@@ -615,7 +640,9 @@ function openEditModal(id) {
   if (!requireLogin("Melde dich an, um Orte zu bearbeiten.")) return;
   const place = places.find(p => p.id === id);
   if (!place) return;
-  editingId = id; pendingPhotos = [...(place.photos||[])]; formFav = !!place.fav; formDifficulty = place.difficulty||1;
+  discardFormPhotos();
+  editingId = id; pendingPhotos = placePhotoIds(place); formFav = !!place.fav; formDifficulty = place.difficulty||1;
+  setPhotoMsg('');
   document.getElementById('modalTitle').textContent = 'Ort bearbeiten';
   document.getElementById('fieldName').value = place.name;
   document.getElementById('fieldCategory').value = CATEGORY_ICONS[place.category] ? place.category : 'Sonstiges';
@@ -640,7 +667,9 @@ function openEditModal(id) {
 
 // Formular "Ort hinzufügen" mit vorausgefüllten Feldern öffnen (z. B. aus der Inbox: Ort übernehmen).
 // data: Orts-Daten wie in places (name, category, lat, lng, status, revisit, date, plannedDate, difficulty,
-// condition, danger, note, fav, photos, visitedWith, companions, companionNames). Gespeichert wird als NEUER Ort.
+// condition, danger, note, fav, photoIds, visitedWith, companions, companionNames). Gespeichert wird als NEUER Ort.
+// photoIds: Fotos, die schon im PhotoStore liegen (z. B. vorher per PhotoSync.fetch übernommen). Sie werden beim
+// Abbrechen NICHT gelöscht (das entscheidet der Aufrufer); nach dem Speichern gehören sie zum Ort (owner 'own').
 // opts: { title } – Überschrift des Formulars. Rückgabe: true, wenn das Formular offen ist.
 function openAddModalPrefilled(data, opts) {
   if (!requireLogin('Melde dich an, um den Ort in deine Liste zu übernehmen.')) return false;
@@ -663,9 +692,9 @@ function openAddModalPrefilled(data, opts) {
   favBtn.textContent = formFav ? 'Favorit' : 'Als Favorit markieren';
   favBtn.classList.toggle('active', formFav);
   setDifficulty(Math.min(5, Math.max(1, parseInt(d.difficulty, 10) || 1)));
-  // Nur Bilder als data:-URL oder https-Link übernehmen
-  pendingPhotos = (Array.isArray(d.photos) ? d.photos : [])
-    .filter(s => typeof s === 'string' && (/^data:image\/[a-z0-9.+-]+;base64,/i.test(s) || /^https:\/\//i.test(s)));
+  // Nur Foto-IDs übernehmen (alte Base64-Fotos in d.photos werden ignoriert)
+  pendingPhotos = placePhotoIds(d);
+  pendingPhotos.forEach(pid => formSyncPhotos.add(pid));
   renderPhotoPreview();
   // Status: ohne Angabe "Möchte ich besuchen"
   const visited = d.status === 'visited' || (!!d.status && d.status !== 'wishlist');
@@ -691,7 +720,14 @@ function renderClanSlot(placeOrNull) {
   catch (e) { console.error('Clan-Bereich konnte nicht angezeigt werden:', e); }
 }
 
-function closeModal() { if (pickingMode) stopPickingLocation(); closeCompanionSuggest(); document.getElementById('modalBackdrop').classList.remove('open'); pendingPhotos = []; editingId = null; }
+function closeModal() {
+  if (pickingMode) stopPickingLocation();
+  closeCompanionSuggest();
+  document.getElementById('modalBackdrop').classList.remove('open');
+  discardFormPhotos();
+  pendingPhotos = []; editingId = null;
+  setPhotoMsg('');
+}
 // ── STATUS IM FORMULAR ──
 // Zwei Ankreuz-Knöpfe, beide gleichzeitig möglich, mindestens einer muss an sein.
 function setStatusFlags(visited, wish) {
@@ -961,12 +997,13 @@ async function savePlace() {
     return;
   }
   const { lat, lng } = coords;
+  if (photoImporting > 0) { setPhotoMsg('Fotos werden noch gespeichert – einen Moment, dann nochmal auf „Speichern“.', 'info'); return; }
   // Doppelklick-Schutz: während gespeichert wird, ist der Button gesperrt
   if (savingPlace) return;
   savingPlace = true;
   const saveBtn = document.querySelector('.btn-save');
   if (saveBtn) saveBtn.disabled = true;
-  let savedPlace, ok;
+  let savedPlace, ok, photosBefore = [];
   try {
     // Begleitung: Rest im Eingabefeld (ohne Enter) auch übernehmen
     if (formVisited && formCompany === 'friends') {
@@ -977,7 +1014,7 @@ async function savePlace() {
     }
     // Status: 'visited' | 'wishlist'; revisit nur zusammen mit 'visited'
     const status = formVisited ? 'visited' : 'wishlist';
-    const placeData = { name, category: cat, status, lat, lng, note, photos: [...pendingPhotos], fav: formFav, difficulty: formDifficulty, danger, condition };
+    const placeData = { name, category: cat, status, lat, lng, note, photoIds: pendingPhotos.slice(0, MAX_PHOTOS_PER_PLACE), fav: formFav, difficulty: formDifficulty, danger, condition };
     if (formVisited) {
       placeData.date = date;
       placeData.visitedWith = formCompany;
@@ -989,6 +1026,7 @@ async function savePlace() {
     if (formWish && isIsoDate(plannedDate)) placeData.plannedDate = plannedDate;
     // Nur "Möchte ich besuchen": persönliche Felder gar nicht speichern (auch alte Werte weg)
     const strip = obj => {
+      delete obj.photos; // alte Base64-Fotos nicht mehr speichern
       if (!formVisited) ['date', 'visitedWith', 'companions', 'companionNames'].forEach(k => delete obj[k]);
       if (!(formVisited && formWish)) delete obj.revisit;
       if (!(formWish && isIsoDate(plannedDate))) delete obj.plannedDate;
@@ -997,6 +1035,7 @@ async function savePlace() {
     if (editingId) {
       const idx = places.findIndex(p => p.id === editingId);
       const before = places[idx];
+      photosBefore = placePhotoIds(before);
       savedPlace = strip({ ...before, ...placeData });
       ok = await savePlaceToFirebase(savedPlace);
       if (ok !== false) {
@@ -1017,9 +1056,12 @@ async function savePlace() {
     if (saveBtn) saveBtn.disabled = false;
   }
   if (ok === false) {
-    alert('Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und nochmal versuchen.\n(Sehr viele oder große Fotos können auch zu groß sein.)');
+    alert('Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und nochmal versuchen.');
     return;
   }
+  // Fotos: entfernte löschen, neue als eigene markieren und an andere Geräte schicken
+  try { await finishFormPhotos(savedPlace, photosBefore); }
+  catch (e) { console.error('Fotos nach dem Speichern:', e); }
   // Clan-Freigabe (js/clans.js) – Fehler dort sollen das Speichern nicht stören
   try { await window.LPClans?.onPlaceSaved?.(savedPlace); }
   catch (e) { console.error('Clan-Freigabe fehlgeschlagen:', e); }
@@ -1036,23 +1078,195 @@ async function deletePlace(id) {
   if (!confirm('Diesen Ort wirklich löschen?')) return;
   const ok = await deletePlaceFromFirebase(id);
   if (ok === false) { alert('Löschen fehlgeschlagen. Bitte nochmal versuchen.'); return; }
+  const deleted = places.find(p => p.id === id);
   places = places.filter(p => p.id !== id);
+  // Fotos des Ortes auf diesem Gerät mit löschen (außer ein anderer Ort benutzt dasselbe Foto)
+  if (deleted && window.PhotoStore) {
+    placePhotoIds(deleted).filter(pid => !photoUsedByOtherPlace(pid, id))
+      .forEach(pid => window.PhotoStore.remove(pid).catch(e => console.warn('Foto löschen:', e)));
+  }
   removeMarker(id);
   closeDetail(); renderSidebar();
   window.dispatchEvent(new CustomEvent('lp:place-deleted', { detail: { id } }));
 }
 
-function handlePhotoUpload(e) { Array.from(e.target.files).forEach(file => { const reader = new FileReader(); reader.onload = ev => { pendingPhotos.push(ev.target.result); renderPhotoPreview(); }; reader.readAsDataURL(file); }); e.target.value = ''; }
-function renderPhotoPreview() { document.getElementById('photoPreviewRow').innerHTML = pendingPhotos.map((src,i) => `<div class="photo-preview-item"><img src="${escHtml(src)}" alt="Vorschau"/><button class="photo-remove" onclick="removePhoto(${i})" aria-label="Foto entfernen" title="Foto entfernen">${ico('x')}</button></div>`).join(''); }
-function removePhoto(i) { pendingPhotos.splice(i,1); renderPhotoPreview(); }
+// ── FOTOS IM FORMULAR ──
+function photoUsedByOtherPlace(photoId, exceptPlaceId) {
+  return places.some(p => p.id !== exceptPlaceId && placePhotoIds(p).includes(photoId));
+}
+function setPhotoMsg(text, kind) {
+  const el = document.getElementById('photoUploadMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = 'photo-upload-msg' + (text ? ' is-' + (kind || 'error') : '');
+}
+// Neu importierte, aber nicht gespeicherte Fotos wieder löschen (Abbrechen/Schließen)
+function discardFormPhotos() {
+  formGen++;
+  const ids = [...formAddedPhotos];
+  formAddedPhotos = new Set();
+  formSyncPhotos = new Set();
+  if (!window.PhotoStore) return;
+  ids.filter(pid => !photoUsedByOtherPlace(pid, null))
+    .forEach(pid => window.PhotoStore.remove(pid).catch(e => console.warn('Foto verwerfen:', e)));
+}
+// Nach erfolgreichem Speichern: entfernte Fotos löschen, Fotos dem Ort zuordnen, neue an andere Geräte schicken
+async function finishFormPhotos(place, photosBefore) {
+  const now = placePhotoIds(place);
+  const removed = photosBefore.filter(pid => !now.includes(pid) && !photoUsedByOtherPlace(pid, place.id));
+  const orphans = [...formAddedPhotos].filter(pid => !now.includes(pid) && !photoUsedByOtherPlace(pid, place.id));
+  const added = now.filter(pid => formSyncPhotos.has(pid) && !photosBefore.includes(pid));
+  formAddedPhotos = new Set(); // gehören jetzt zum Ort → closeModal löscht sie nicht
+  formSyncPhotos = new Set();
+  if (!window.PhotoStore) return;
+  for (const pid of [...removed, ...orphans]) {
+    try { await window.PhotoStore.remove(pid); } catch (e) { console.warn('Foto löschen:', e); }
+  }
+  if (now.length) await window.PhotoStore.adopt?.(now, { owner: 'own', ref: place.id });
+  if (added.length && typeof window.PhotoSync?.afterPhotosAdded === 'function') {
+    // Nicht abwarten: das Hochladen (bis 30 × 15 MB) soll das Speichern/Schließen des Formulars nicht blockieren
+    Promise.resolve().then(() => window.PhotoSync.afterPhotosAdded(added))
+      .catch(e => console.error('Fotos an andere Geräte schicken:', e));
+  }
+}
 
-function openLightbox(placeId, idx) { const place = places.find(p => p.id===placeId); if (!place||!place.photos) return; document.getElementById('lightboxImg').src = place.photos[idx]; document.getElementById('lightbox').classList.add('open'); }
-function closeLightbox() { document.getElementById('lightbox').classList.remove('open'); }
+async function handlePhotoUpload(e) {
+  const input = e.target;
+  const files = Array.from(input.files || []);
+  input.value = '';
+  if (!files.length) return;
+  if (!requireLogin('Melde dich an, um Fotos zu speichern.')) return;
+  if (!window.PhotoStore) { setPhotoMsg('Fotos können gerade nicht gespeichert werden.'); return; }
+  const errors = [];
+  const free = MAX_PHOTOS_PER_PLACE - pendingPhotos.length;
+  if (free <= 0) { setPhotoMsg(`Maximal ${MAX_PHOTOS_PER_PLACE} Fotos pro Ort.`); return; }
+  // Erst alle prüfen (schnell, ohne Speichern), dann nacheinander importieren
+  const valid = [];
+  files.forEach(f => { const v = window.PhotoStore.validate(f); if (v.ok) valid.push(f); else errors.push(v.error); });
+  if (valid.length > free) {
+    errors.push(`Maximal ${MAX_PHOTOS_PER_PLACE} Fotos pro Ort – ${valid.length - free} ${valid.length - free === 1 ? 'Foto wurde' : 'Fotos wurden'} nicht übernommen.`);
+    valid.length = free;
+  }
+  const gen = formGen;
+  setPhotoMsg(errors.join('\n'));
+  for (const f of valid) {
+    photoImporting++;
+    renderPhotoPreview();
+    try {
+      const res = await window.PhotoStore.importFile(f, { owner: 'own', ref: editingId || null });
+      // Formular inzwischen geschlossen/gewechselt? Dann Foto gleich wieder löschen.
+      if (gen !== formGen) { window.PhotoStore.remove(res.id).catch(() => {}); continue; }
+      pendingPhotos.push(res.id);
+      formAddedPhotos.add(res.id);
+      formSyncPhotos.add(res.id);
+    } catch (err) {
+      console.warn('Foto-Import:', err);
+      errors.push(err && err.message ? err.message : 'Ein Foto konnte nicht gespeichert werden.');
+    } finally {
+      photoImporting--;
+      renderPhotoPreview();
+      setPhotoMsg(errors.join('\n'));
+    }
+  }
+}
+function renderPhotoPreview() {
+  const row = document.getElementById('photoPreviewRow');
+  if (!row) return;
+  row.innerHTML = pendingPhotos.map((pid, i) =>
+    `<div class="photo-preview-item">${photoImg(pid, 'thumb', 'Vorschau')}<button type="button" class="photo-remove" onclick="removePhoto(${i})" aria-label="Foto entfernen" title="Foto entfernen">${ico('x')}</button></div>`).join('')
+    + (photoImporting > 0 ? '<div class="photo-preview-item is-loading" role="status" aria-label="Foto wird gespeichert"><span class="ph-spinner"></span></div>' : '');
+  hydratePhotos(row);
+}
+function removePhoto(i) {
+  const pid = pendingPhotos[i];
+  pendingPhotos.splice(i, 1);
+  // Gerade erst hinzugefügt und noch nicht gespeichert → sofort löschen. Gespeicherte Fotos erst beim Speichern.
+  if (pid && formAddedPhotos.has(pid)) {
+    formAddedPhotos.delete(pid); formSyncPhotos.delete(pid);
+    window.PhotoStore?.remove(pid).catch(() => {});
+  }
+  renderPhotoPreview();
+}
+
+// ── LIGHTBOX ── (großes Foto, blättern, „In Fotos sichern“)
+let lightboxState = { ids: [], idx: 0, name: '' };
+function openLightbox(placeId, idx) {
+  const place = places.find(p => p.id === placeId);
+  const ids = placePhotoIds(place);
+  if (!ids.length) return;
+  lightboxState = { ids, idx: Math.min(Math.max(0, idx | 0), ids.length - 1), name: place.name || '' };
+  document.getElementById('lightbox').classList.add('open');
+  showLightboxPhoto();
+}
+function showLightboxPhoto() {
+  const { ids, idx, name } = lightboxState;
+  const img = document.getElementById('lightboxImg');
+  if (!img || !ids.length) return;
+  img.setAttribute('data-photo-id', ids[idx]);
+  img.setAttribute('data-photo-size', 'full');
+  img.alt = `Foto ${idx + 1} von ${ids.length}${name ? ' – ' + name : ''}`;
+  const multi = ids.length > 1;
+  const cnt = document.getElementById('lightboxCount');
+  if (cnt) { cnt.textContent = multi ? `${idx + 1} / ${ids.length}` : ''; cnt.hidden = !multi; }
+  document.querySelectorAll('#lightbox .lightbox-nav').forEach(b => { b.hidden = !multi; });
+  const saveBtn = document.querySelector('#lightbox .lightbox-save');
+  if (saveBtn) saveBtn.disabled = true;
+  if (!window.PhotoStore) return;
+  window.PhotoStore.hydrate(document.getElementById('lightbox')).then(() => {
+    // „In Fotos sichern“ nur, wenn das Original auf diesem Gerät lesbar ist
+    if (saveBtn && img.getAttribute('data-photo-id') === ids[idx]) {
+      saveBtn.disabled = img.classList.contains('ph-missing') || img.classList.contains('ph-lowres');
+    }
+  });
+}
+function lightboxStep(dir) {
+  const n = lightboxState.ids.length;
+  if (n < 2) return;
+  lightboxState.idx = (lightboxState.idx + dir + n) % n;
+  showLightboxPhoto();
+}
+async function lightboxSave() {
+  const id = lightboxState.ids[lightboxState.idx];
+  if (!id || !window.PhotoStore) return;
+  const ok = await window.PhotoStore.saveToDevice(id, { name: lightboxState.name });
+  if (!ok && !(await window.PhotoStore.has(id))) showHint('Dieses Foto ist nicht auf diesem Gerät.');
+}
+function closeLightbox() {
+  const lb = document.getElementById('lightbox');
+  if (!lb.classList.contains('open')) return;
+  lb.classList.remove('open');
+  const img = document.getElementById('lightboxImg');
+  img.removeAttribute('src'); img.removeAttribute('data-photo-id'); delete img.dataset.phLoaded;
+  lightboxState = { ids: [], idx: 0, name: '' };
+}
+// Wischen auf dem Handy
+(function () {
+  const lb = document.getElementById('lightbox');
+  if (!lb) return;
+  let x0 = null, y0 = 0;
+  lb.addEventListener('touchstart', e => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+  lb.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) lightboxStep(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+// Neue/entfernte Fotos (Import, Sync von anderen Geräten, Ordner-Zugriff erlaubt) → Bilder neu füllen
+window.addEventListener('lp:photos-changed', () => {
+  hydratePhotos(document.getElementById('placeList'));
+  hydratePhotos(document.getElementById('detailBody'));
+  hydratePhotos(document.getElementById('photoPreviewRow'));
+  if (document.getElementById('lightbox')?.classList.contains('open')) showLightboxPhoto();
+});
 function escHtml(str) { return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function showHint(msg) { const h = document.getElementById('mapHint'); h.textContent = msg; h.style.opacity = '1'; clearTimeout(h._t); h._t = setTimeout(() => { h.style.opacity = '0'; }, 2500); }
 
 document.addEventListener('keydown', e => {
+  const lbOpen = document.getElementById('lightbox')?.classList.contains('open');
+  if (lbOpen && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); lightboxStep(e.key === 'ArrowRight' ? 1 : -1); return; }
   if (e.key !== 'Escape') return;
+  if (lbOpen) { closeLightbox(); return; }
   if (pickingMode) { cancelPickingLocation(); return; }
   const fp = document.getElementById('filterPanel');
   if (fp && !fp.hidden) { closeFilterPanel(); document.getElementById('fMore').focus(); return; }

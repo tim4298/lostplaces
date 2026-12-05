@@ -1,0 +1,133 @@
+/* ═════════ FOTOS (js/photostore.js + Foto-Teile in js/app.js) ═════════
+   Platzhalter für Fotos, die nicht auf diesem Gerät liegen, Lade-Zustand,
+   Ordner-Zugriff-Knopf, Upload-Meldungen und Lightbox-Erweiterungen.
+   Wird vor css/theme-light.css geladen; Hell-Modus-Anpassungen stehen unten in dieser Datei. */
+
+/* ── Bilder, die PhotoStore.hydrate füllt ── */
+img[data-photo-id]:not([src]) { visibility: hidden; }
+img[data-photo-id].ph-loading:not([src]) {
+  visibility: visible;
+  background: linear-gradient(100deg, var(--panel) 30%, var(--surface-2) 50%, var(--panel) 70%) 0 0 / 300% 100%;
+  animation: phShimmer 1.4s linear infinite;
+}
+@keyframes phShimmer { to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) { img[data-photo-id].ph-loading:not([src]) { animation: none; } }
+img[data-photo-id].ph-missing { display: none !important; }
+
+/* Platzhalter „Foto nicht auf diesem Gerät“ (steht direkt hinter dem <img>) */
+.ph-missing-text {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: 100%; min-height: 64px; padding: 8px;
+  text-align: center; font-size: 11.5px; line-height: 1.3; font-weight: 500; color: var(--muted);
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0 8px, transparent 8px 16px), var(--panel);
+  border: 1px dashed var(--border-strong); border-radius: var(--r-md, 8px);
+}
+.ph-missing-ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0.8; }
+
+/* Liste: kleines Vorschaubild → nur Symbol */
+.place-thumb .ph-missing-text { min-height: 0; padding: 0; gap: 0; border: none; border-radius: calc(var(--r-md) - 1px); background: transparent; }
+.place-thumb .ph-missing-text > span { display: none; }
+.place-thumb .ph-missing-ic { width: 20px; height: 20px; }
+
+/* Detail: großes Bild oben, Raster */
+.detail-hero > .ph-missing-text { position: absolute; inset: 0; border: none; border-radius: 0; font-size: 13px; padding-bottom: 30px; }
+.detail-hero > .ph-missing-text .ph-missing-ic { width: 34px; height: 34px; }
+.detail-hero img.ph-lowres { filter: saturate(0.95); }
+.photo-grid .ph-missing-text { aspect-ratio: 1; min-height: 0; font-size: 10.5px; border-radius: var(--r-sm); }
+.photo-grid .ph-missing-text { cursor: default; }
+.photo-grid img[data-photo-id].ph-loading:not([src]) { border-color: var(--border); }
+
+/* Formular-Vorschau */
+.photo-preview-item .ph-missing-text { min-height: 0; padding: 4px; font-size: 9.5px; gap: 2px; }
+.photo-preview-item .ph-missing-ic { width: 18px; height: 18px; }
+.photo-preview-item.is-loading {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--panel); border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+}
+.ph-spinner {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 2.5px solid var(--accent-line); border-top-color: var(--accent);
+  animation: phSpin 0.8s linear infinite;
+}
+@keyframes phSpin { to { transform: rotate(360deg); } }
+
+/* Upload-Bereich: Zusatzzeile + Meldungen */
+.upload-sub { margin-top: 4px; font-size: 11.5px; color: var(--muted); opacity: 0.85; }
+.photo-upload-msg { display: none; margin-top: 10px; padding: 9px 12px; border-radius: var(--r-md); font-size: 13px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.photo-upload-msg.is-error { display: block; color: #f6c2b2; background: var(--danger-soft); border: 1px solid var(--danger-line); }
+.photo-upload-msg.is-info  { display: block; color: var(--text-2); background: var(--accent-soft); border: 1px solid var(--accent-line); }
+
+/* ── Knopf „Ordner-Zugriff erlauben“ ── */
+.ph-perm-slot:empty { display: none; }
+.detail-content > .ph-perm-slot { margin: 30px 0 12px; }
+.ph-perm-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px;
+  border-radius: var(--r-pill, 999px); border: 1px solid var(--accent-line);
+  background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background var(--t-fast, .15s), border-color var(--t-fast, .15s);
+}
+.ph-perm-btn:hover { background: rgba(200,169,110,0.22); border-color: var(--accent); }
+.ph-perm-btn .ic { width: 16px; height: 16px; }
+
+/* ── Lightbox: Blättern, Zähler, „In Fotos sichern“ ── */
+.lightbox { padding: 24px 76px 84px; }
+.lightbox img { cursor: default; }
+.lightbox .ph-missing-text {
+  width: min(420px, 90vw); height: auto; min-height: 220px; font-size: 14px;
+  background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.18); color: rgba(255,255,255,0.7); cursor: default;
+}
+.lightbox .ph-missing-ic { width: 40px; height: 40px; }
+.lightbox-nav {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
+  width: 48px; height: 48px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: #fff; font-size: 22px; cursor: pointer;
+  transition: background var(--t-fast, .15s);
+}
+.lightbox-nav[hidden] { display: none; }
+.lightbox-nav:hover { background: rgba(255,255,255,0.18); }
+.lightbox-prev { left: 16px; }
+.lightbox-next { right: 16px; }
+.lightbox-bar {
+  position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100% - 24px); cursor: default;
+}
+.lightbox-count {
+  min-width: 56px; height: 36px; padding: 0 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.lightbox-count[hidden] { display: none; }
+.lightbox-save {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: 999px;
+  background: var(--gold, #c8a96e); color: #141210; border: none; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.45); transition: filter var(--t-fast, .15s);
+}
+.lightbox-save:hover { filter: brightness(1.08); }
+.lightbox-save:disabled { opacity: 0.4; cursor: not-allowed; filter: none; }
+.lightbox-save .ic { width: 17px; height: 17px; }
+.lightbox .ph-perm-btn { color: #e6cf9f; background: rgba(200,169,110,0.16); border-color: rgba(200,169,110,0.45); }
+
+@media (max-width: 768px) {
+  .lightbox { padding: 12px 8px 96px; }
+  .lightbox-nav { width: 42px; height: 42px; top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); transform: none; }
+  .lightbox-prev { left: 10px; }
+  .lightbox-next { right: 10px; }
+  .lightbox-bar { bottom: calc(20px + env(safe-area-inset-bottom)); max-width: calc(100% - 120px); }
+  .lightbox-save { height: 40px; padding: 0 14px; }
+}
+@media (max-width: 380px) {
+  .lightbox-save { font-size: 13px; padding: 0 12px; }
+  .lightbox-count { min-width: 0; padding: 0 8px; }
+}
+
+/* ── Hell-Modus ── (Lightbox bleibt absichtlich dunkel) */
+html[data-theme="light"] .ph-missing-text {
+  background: repeating-linear-gradient(135deg, rgba(60,45,20,0.04) 0 8px, transparent 8px 16px), var(--panel);
+}
+html[data-theme="light"] .lightbox .ph-missing-text { background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.7); }
+html[data-theme="light"] .photo-upload-msg.is-error { color: #9a3418; }
+html[data-theme="light"] .ph-perm-btn:hover { background: rgba(128,96,38,0.14); }
+html[data-theme="light"] .lightbox .ph-perm-btn { color: #e6cf9f; }

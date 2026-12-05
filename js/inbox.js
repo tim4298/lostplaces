@@ -8,6 +8,11 @@
 // Rate-Limit, Größenlimits, Blockieren). Realtime nur für die kleine Tabelle dm_messages (RLS).
 // Schnittstelle: window.openInbox(), window.LPInbox = { open, sharePlace, shareRoute, refresh }.
 // Event 'lp:clans-changed' nach Annehmen/Ablehnen einer Clan-Einladung.
+// Update 5 (Fotos nur auf dem Gerät): Fotos werden NICHT mehr als Base64 verschickt, sondern über
+// window.PhotoSync (24-h-Zwischenspeicher) übertragen. Nachrichtenart 'image' (Bilder, max. 10) und
+// Orts-Anhänge mit data.photoRefs [{transferId, photoId, mime, size}]. Bilder liegen lokal in window.PhotoStore
+// (<img data-photo-id> + PhotoStore.hydrate). Abgelaufene Bilder → Platzhaltertext.
+// Außerdem: Karte „Fotos auch auf dieses Gerät holen?“ (PhotoSync.devicePrompt / answerPrompt, Event lp:photosync).
 
 (function () {
   /* ═════════ KLEINE HELFER ═════════ */
@@ -49,8 +54,23 @@
   const isPreview = () => typeof previewMode !== 'undefined' && !!previewMode;
   const hasMap = () => typeof map !== 'undefined' && map && typeof L !== 'undefined';
   const normName = s => String(s || '').trim().toLowerCase().replace(/\s+/g, '_').slice(0, 40);
-  const MAX_ATTACH = 3000000;        // ≈ 3 MB für Ort mit Fotos (Server prüft selbst nochmal)
   const MAX_BODY = 2000;
+  const MAX_IMAGES = 10;             // Bilder pro Nachricht (Server prüft selbst nochmal)
+  const IMG_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+  const photoStore = () => (window.PhotoStore && typeof window.PhotoStore.importFile === 'function') ? window.PhotoStore : null;
+  const photoSync = () => (window.PhotoSync && typeof window.PhotoSync.sendToUserRefs === 'function') ? window.PhotoSync : null;
+  const devicePrompt = () => { try { return !!(S.uid && window.PhotoSync && window.PhotoSync.devicePrompt); } catch (e) { return false; } };
+  const isUuid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ''));
+  const TIP_FALLBACK = 'Tipp: Schau, dass dein anderes Gerät angemeldet ist – dann wird sofort übertragen.';
+  function fmtDate(ts) { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
+  // Verweise auf übertragene Bilder einer Nachricht / eines Anhangs (Server-Form noch flexibel gelesen)
+  function refsOf(o) {
+    const arr = o && (Array.isArray(o.transfers) ? o.transfers : Array.isArray(o.photoRefs) ? o.photoRefs : Array.isArray(o.images) ? o.images : []);
+    return (arr || []).map(r => ({
+      transferId: String(r.transferId || r.transfer_id || r.id || ''), photoId: String(r.photoId || r.photo_id || ''),
+      mime: r.mime || null, size: Number(r.size || r.size_bytes) || 0, expiresAt: r.expiresAt || r.expires_at || null,
+    })).filter(r => isUuid(r.transferId) && isUuid(r.photoId));
+  }
 
   function dayKey(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
   function fmtWhen(ts) {
@@ -100,7 +120,7 @@
     if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Keine Verbindung zum Server.';
     if ((e && e.code === 'PGRST202') || /Could not find the function/i.test(m)) return 'Die Inbox ist auf dem Server nicht eingerichtet.';
     if (/JWT|not authenticated/i.test(m)) return 'Bitte melde dich erneut an.';
-    if (/payload too large|413/i.test(m)) return 'Der Anhang ist zu groß. Bitte ohne Fotos senden.';
+    if (/payload too large|413/i.test(m)) return 'Der Anhang ist zu groß.';
     return m;
   }
   const timers = {};
@@ -113,7 +133,9 @@
     summary: { unread: 0, invites: 0, suggestions: 0 },
     convs: [], invites: [], suggestions: [], loaded: false, listError: '',
     partner: null, messages: [], hasMore: false, threadError: '', loadingThread: false,
-    compose: null,          // { to, body, att: { kind, data, title, photos, withPhotos, tooBig } }
+    compose: null,          // { to, body, att: { kind:'place'|'route'|'image', data, photoIds, withPhotos, ids } }
+    imgGone: new Set(),     // transferIds, die nicht mehr abrufbar sind
+    imgBusy: new Set(),     // transferIds, die gerade geprüft/geladen werden
     blocked: [], notice: null,
     pendingAccept: null,    // { id, lat, lng, at, seenOpen } – Vorschlag, der gerade übernommen wird
     knownCompanions: new Map(),
@@ -122,7 +144,7 @@
   let overlay = null, panel = null, lastFocus = null;
 
   /* ═════════ ABZEICHEN ═════════ */
-  function totalCount() { return (S.summary.unread | 0) + (S.summary.invites | 0) + (S.summary.suggestions | 0); }
+  function totalCount() { return (S.summary.unread | 0) + (S.summary.invites | 0) + (S.summary.suggestions | 0) + (devicePrompt() ? 1 : 0); }
   function updateBadge() {
     const n = S.uid ? totalCount() : 0;
     const el = document.getElementById('inboxBadge');
@@ -311,7 +333,7 @@
     const tabs = panel.querySelector('.ibx-tabs');
     if (S.view !== 'list') { tabs.hidden = true; tabs.innerHTML = ''; return; }
     tabs.hidden = false;
-    const req = (S.summary.invites | 0) + (S.summary.suggestions | 0);
+    const req = (S.summary.invites | 0) + (S.summary.suggestions | 0) + (devicePrompt() ? 1 : 0);
     const unread = S.summary.unread | 0;
     const t = (id, label, n) => `
       <button class="ibx-tab${S.tab === id ? ' is-active' : ''}" role="tab" aria-selected="${S.tab === id}" data-act="tab" data-tab="${id}">
@@ -325,8 +347,8 @@
     const foot = panel.querySelector('.ibx-foot');
     foot.innerHTML = ''; foot.hidden = true;
     body.classList.toggle('is-thread', S.view === 'thread');
-    if (S.view === 'thread') { body.innerHTML = threadHtml(); renderReply(foot); return; }
-    if (S.view === 'compose') { body.innerHTML = composeHtml(); return; }
+    if (S.view === 'thread') { body.innerHTML = threadHtml(); renderReply(foot); hydrateImages(); return; }
+    if (S.view === 'compose') { body.innerHTML = composeHtml(); hydrateCompose(); return; }
     if (S.view === 'blocked') { body.innerHTML = blockedHtml(); return; }
     body.innerHTML = listHtml();
   }
@@ -340,7 +362,7 @@
     const showReq = S.tab === 'all' || S.tab === 'requests';
     const showMsg = S.tab === 'all' || S.tab === 'messages';
     if (showReq) {
-      const cards = S.invites.map(inviteHtml).join('') + S.suggestions.map(suggestionHtml).join('');
+      const cards = (devicePrompt() ? devicePromptHtml() : '') + S.invites.map(inviteHtml).join('') + S.suggestions.map(suggestionHtml).join('');
       if (cards) html += `${S.tab === 'all' ? '<h3 class="ibx-sec">Einladungen & Vorschläge</h3>' : ''}<div class="ibx-cards">${cards}</div>`;
       else if (S.tab === 'requests') html += `<div class="ibx-empty">${ic('users', 'ibx-empty-ic')}<b>Keine offenen Einladungen oder Vorschläge</b>
         <span>Hier landen Clan-Einladungen und Orte, bei denen dich jemand als Begleiter eingetragen hat.</span></div>`;
@@ -348,7 +370,7 @@
     if (showMsg) {
       if (S.convs.length) {
         html += `${S.tab === 'all' ? '<h3 class="ibx-sec">Nachrichten</h3>' : ''}<ul class="ibx-convs">${S.convs.map(convHtml).join('')}</ul>`;
-      } else if (S.tab === 'messages' || !(S.invites.length || S.suggestions.length)) {
+      } else if (S.tab === 'messages' || !(S.invites.length || S.suggestions.length || devicePrompt())) {
         html += `<div class="ibx-empty">${ic('inbox', 'ibx-empty-ic')}<b>Noch keine Nachrichten</b>
           <span>Schreib jemandem über seinen Benutzernamen – du kannst auch Orte und Routen mitschicken.</span>
           <button class="btn btn-secondary" data-act="compose">${ic('pen')}Neue Nachricht</button></div>`;
@@ -366,7 +388,8 @@
 
   function convHtml(c) {
     const last = c.last || {};
-    let preview = last.kind === 'place' ? `📍 ${last.att_name || 'Ort'}` : last.kind === 'route' ? `🧭 ${last.att_name || 'Route'}` : '';
+    let preview = last.kind === 'place' ? `📍 ${last.att_name || 'Ort'}` : last.kind === 'route' ? `🧭 ${last.att_name || 'Route'}`
+      : last.kind === 'image' ? '🖼️ Bild' : '';
     if (last.body) preview = preview ? preview + ' – ' + last.body : last.body;
     const unread = c.unread | 0;
     return `
@@ -401,11 +424,34 @@
       </article>`;
   }
 
+  // Neues Gerät: „Fotos auch auf dieses Gerät holen?“ (Zustand kommt aus js/photosync.js)
+  function devicePromptHtml() {
+    let name = '', tip = TIP_FALLBACK;
+    try { const st = window.PhotoSync.state(); name = st.deviceName || ''; tip = window.PhotoSync.tipText || tip; } catch (e) { /* egal */ }
+    return `
+      <article class="ibx-card ibx-card-device">
+        <div class="ibx-card-top">
+          <span class="ibx-card-ic" aria-hidden="true">${ic('camera')}</span>
+          <div class="ibx-card-text">
+            <div class="ibx-card-kicker">Fotos &amp; Geräte${name ? ' · ' + esc(name) : ''}</div>
+            <div><b>Fotos auch auf dieses Gerät holen?</b></div>
+            <div class="ibx-card-sub">Du bist auf einem weiteren Gerät angemeldet. Mit „Ja“ bekommt dieses Gerät alle Fotos deiner Orte und künftig jedes neue Foto automatisch.</div>
+            <p class="ibx-tip">${ic('info')}<span>${esc(tip)}</span></p>
+          </div>
+        </div>
+        <div class="ibx-card-actions">
+          <button class="btn btn-primary" data-act="device-yes">${ic('check')}Ja</button>
+          <button class="btn btn-ghost" data-act="device-no">Nein</button>
+          <button class="btn btn-ghost" data-act="device-settings">Fotos &amp; Geräte</button>
+        </div>
+      </article>`;
+  }
+
   function suggestionHtml(s) {
     const m = s.meta || {};
     const own = ownNear(m.lat, m.lng);
-    const bits = [m.category ? `${catIcon(m.category)} ${esc(m.category)}` : '', m.date ? 'besucht am ' + esc(fmtIso(m.date)) : '',
-      m.photos ? `${ic('camera')}${m.photos}` : ''].filter(Boolean);
+    // Fotos liegen nur auf den Geräten der anderen Person – bei Vorschlägen werden keine Fotos mitgeschickt.
+    const bits = [m.category ? `${catIcon(m.category)} ${esc(m.category)}` : '', m.date ? 'besucht am ' + esc(fmtIso(m.date)) : ''].filter(Boolean);
     return `
       <article class="ibx-card ibx-card-sugg">
         <div class="ibx-card-top">
@@ -416,7 +462,6 @@
             ${bits.length ? `<div class="ibx-card-sub ibx-meta">${bits.map(b => `<span class="ibx-meta-bit">${b}</span>`).join('<span aria-hidden="true">·</span>')}</div>` : ''}
             ${own ? `<div class="ibx-have">${ic('info')}<span>Du hast diesen Ort schon: <b>${esc(own.name)}</b></span>
               <button class="ibx-link" data-act="show-own" data-id="${esc(own.id)}">Ansehen</button></div>` : ''}
-            ${m.photosOmitted ? `<div class="ibx-card-sub">Fotos waren zu groß und wurden nicht mitgeschickt.</div>` : ''}
           </div>
         </div>
         <div class="ibx-card-actions">
@@ -454,7 +499,7 @@
   }
 
   function msgHtml(m, isLastMine) {
-    const att = m.kind === 'place' || m.kind === 'route' ? attHtml(m) : '';
+    const att = m.kind === 'place' || m.kind === 'route' ? attHtml(m) : m.kind === 'image' ? imagesHtml(m) : '';
     return `
       <div class="ibx-msg ${m.mine ? 'is-mine' : 'is-theirs'}" data-mid="${esc(m.id)}">
         <div class="ibx-bubble">
@@ -468,16 +513,85 @@
       </div>`;
   }
 
+  // Bilder einer Nachricht: lokal vorhandene zeigen, fehlende (wenn noch abrufbar) automatisch holen,
+  // abgelaufene durch einen Platzhaltertext ersetzen.
+  function goneText(m, n) {
+    const who = m.mine ? 'Du hast' : `${(S.partner && S.partner.username) || 'Jemand'} hat`;
+    return n > 1 ? `${who} am ${fmtDate(m.created_at)} ${n} Bilder gepostet, die nicht mehr verfügbar sind.`
+      : `${who} am ${fmtDate(m.created_at)} ein Bild gepostet, das nicht mehr verfügbar ist.`;
+  }
+  function imagesHtml(m) {
+    const refs = refsOf(m.att_meta || {});
+    const live = refs.filter(r => !S.imgGone.has(r.transferId));
+    const gone = refs.length - live.length;
+    let html = '';
+    if (live.length) {
+      html += `<div class="ibx-imgs${live.length === 1 ? ' is-one' : ''}">${live.map(r => `
+        <button type="button" class="ibx-img" data-act="img-open" data-photo="${esc(r.photoId)}" data-tid="${esc(r.transferId)}" data-mid="${esc(m.id)}" data-exp="${esc(r.expiresAt || '')}" aria-label="Bild groß anzeigen">
+          <img alt="Bild" data-photo-id="${esc(r.photoId)}" data-photo-size="thumb" loading="lazy" /></button>`).join('')}</div>`;
+    }
+    if (gone || !refs.length) html += `<div class="ibx-img-gone">${ic('camera')}<span>${esc(goneText(m, Math.max(1, gone)))}</span></div>`;
+    return html;
+  }
+
+  // Nach dem Zeichnen des Verlaufs: Bilder füllen bzw. holen
+  let hydrating = false, hydrateAgain = false;
+  async function hydrateImages() {
+    if (!panel || S.view !== 'thread') return;
+    const ps = window.PhotoStore;
+    if (!ps || typeof ps.hydrate !== 'function') return;
+    if (hydrating) { hydrateAgain = true; return; }
+    hydrating = true;
+    try {
+      const btns = [...panel.querySelectorAll('.ibx-img[data-tid]')];
+      const todo = [];
+      for (const b of btns) {
+        const tid = b.dataset.tid, pid = b.dataset.photo;
+        let here = false;
+        try { here = await ps.has(pid); } catch (e) { here = false; }
+        if (!here && !S.imgBusy.has(tid)) { b.classList.add('is-wait'); todo.push({ tid, pid, mid: b.dataset.mid, exp: b.dataset.exp }); }
+      }
+      try { await ps.hydrate(panel); } catch (e) { /* egal */ }
+      const sync = window.PhotoSync;
+      if (!sync || !todo.length) return;
+      let changed = false;
+      for (const t of todo) {
+        S.imgBusy.add(t.tid);
+        try {
+          // Ablaufzeit steht schon in att_meta → bei abgelaufenen gar nicht erst nachfragen
+          const expT = t.exp ? new Date(t.exp).getTime() : 0;
+          const st = expT && expT < Date.now() ? 'expired' : await sync.status(t.tid);
+          let got = null;
+          if (st === 'ok') got = await sync.fetch(t.tid, { owner: 'dm', ref: t.mid, photoId: t.pid });
+          if (!got && st !== 'ok') { S.imgGone.add(t.tid); changed = true; }
+          else if (got) changed = true;
+          else {   // abrufbar, aber Laden fehlgeschlagen → beim nächsten Zeichnen erneut versuchen, Spinner weg
+            const b = panel.querySelector(`.ibx-img[data-tid="${CSS.escape(t.tid)}"]`);
+            if (b) b.classList.remove('is-wait');
+          }
+        } catch (e) { console.warn('Bild konnte nicht geladen werden:', e); }
+        finally { S.imgBusy.delete(t.tid); }
+      }
+      if (changed && S.open && S.view === 'thread') rerenderThreadKeepScroll();
+    } finally {
+      hydrating = false;
+      if (hydrateAgain) { hydrateAgain = false; setTimeout(hydrateImages, 50); }
+    }
+  }
+
   function attHtml(m) {
     const a = m.att_meta || {};
     if (m.kind === 'place') {
       const own = !m.mine ? ownNear(a.lat, a.lng) : null;
       const st = a.status === 'visited' ? (a.revisit ? 'Besucht · will nochmal hin' : 'Besucht') : 'Auf der Merkliste';
+      const nPh = refsOf(a).length || (a.photos | 0);
+      const oldMsg = Date.now() - new Date(m.created_at).getTime() > 24 * 3600 * 1000;
       return `
         <div class="ibx-att">
           <div class="ibx-att-top"><span class="ibx-att-emoji" aria-hidden="true">${catIcon(a.category)}</span>
             <div class="ibx-att-text"><b>${esc(a.name || 'Ort')}</b>
-              <span>${esc(a.category || '')}${a.category ? ' · ' : ''}${esc(st)}${a.photos ? ` · ${plural(a.photos | 0, 'Foto', 'Fotos')}` : ''}</span></div></div>
+              <span>${esc(a.category || '')}${a.category ? ' · ' : ''}${esc(st)}</span></div></div>
+          ${nPh ? `<div class="ibx-att-photos">${ic('camera')} ${plural(nPh, 'Foto', 'Fotos')}${oldMsg ? ' – nach 24 Stunden nicht mehr abrufbar' : m.mine ? ' mitgeschickt (24 Stunden abrufbar)' : ' – kommen beim Übernehmen mit (24 Stunden abrufbar)'}</div>` : ''}
           ${own ? `<div class="ibx-have">${ic('info')}<span>Du hast diesen Ort schon: <b>${esc(own.name)}</b></span></div>` : ''}
           <div class="ibx-att-actions">
             <button class="btn btn-ghost btn-sm" data-act="att-map" data-id="${esc(m.id)}" data-lat="${esc(a.lat)}" data-lng="${esc(a.lng)}" data-name="${esc(a.name)}">${ic('map')}Auf Karte zeigen</button>
@@ -517,6 +631,8 @@
       <div class="ibx-reply">
         <button class="ibx-icon-btn ibx-attach-btn" data-act="attach-in-thread" data-kind="place" aria-label="Ort anhängen" title="Ort anhängen">${ic('pin')}</button>
         <button class="ibx-icon-btn ibx-attach-btn" data-act="attach-in-thread" data-kind="route" aria-label="Route anhängen" title="Route anhängen">${ic('route')}</button>
+        ${photoStore() && photoSync() ? `<button class="ibx-icon-btn ibx-attach-btn" data-act="reply-img" aria-label="Bilder senden" title="Bilder senden (max. ${MAX_IMAGES})">${ic('camera')}</button>
+        <input type="file" id="ibxReplyFile" class="ibx-file-input" accept="${IMG_ACCEPT}" multiple tabindex="-1" aria-hidden="true" />` : ''}
         <label class="sr-only" for="ibxReply">Antwort an ${esc(S.partner.username)}</label>
         <textarea id="ibxReply" class="ibx-input ibx-reply-input" rows="1" maxlength="${MAX_BODY}" placeholder="Nachricht schreiben …">${esc(draft)}</textarea>
         <button class="btn btn-primary ibx-send" data-act="send-reply" aria-label="Senden" title="Senden (Enter)">${ic('send')}</button>
@@ -555,6 +671,7 @@
       return `<div class="ibx-att-add">
         <button type="button" class="btn btn-secondary btn-sm" data-act="picker" data-kind="place">${ic('pin')}Ort anhängen</button>
         <button type="button" class="btn btn-secondary btn-sm" data-act="picker" data-kind="route">${ic('route')}Route anhängen</button>
+        ${photoStore() && photoSync() ? `<button type="button" class="btn btn-secondary btn-sm" data-act="compose-img">${ic('camera')}Bilder anhängen</button>` : ''}
       </div>`;
     }
     return `<div class="ibx-picker">
@@ -578,9 +695,19 @@
             <div class="ibx-att-top"><span class="ibx-att-emoji" aria-hidden="true">${catIcon(d.category)}</span>
               <div class="ibx-att-text"><b>${esc(d.name || 'Ort')}</b><span>Ort als Anhang</span></div>
               <button class="ibx-icon-btn ibx-icon-sm" data-act="att-remove" aria-label="Anhang entfernen" title="Anhang entfernen">${ic('x')}</button></div>
-            ${a.photos ? (a.tooBig
-              ? `<div class="ibx-card-sub ibx-warn">${ic('camera')}${a.photos === 1 ? 'Das Foto ist' : `Die ${a.photos} Fotos sind zusammen`} zu groß (max. 3 MB) – der Ort wird ohne Fotos gesendet.</div>`
-              : `<label class="ibx-check"><input type="checkbox" id="ibxWithPhotos" ${a.withPhotos ? 'checked' : ''}/> ${plural(a.photos, 'Foto', 'Fotos')} mitsenden</label>`) : ''}
+            ${a.photoIds.length ? (photoSync()
+              ? `<label class="ibx-check"><input type="checkbox" id="ibxWithPhotos" ${a.withPhotos ? 'checked' : ''}/> ${plural(a.photoIds.length, 'Foto', 'Fotos')} mitschicken (24 Stunden abrufbar)</label>`
+              : `<div class="ibx-card-sub">${ic('camera')} Fotos können gerade nicht mitgeschickt werden.</div>`) : ''}
+          </div>`;
+      } else if (a.kind === 'image') {
+        attBox = `
+          <div class="ibx-att ibx-att-compose">
+            <div class="ibx-att-top"><span class="ibx-att-emoji ibx-att-route" aria-hidden="true">${ic('camera')}</span>
+              <div class="ibx-att-text"><b>${plural(a.ids.length, 'Bild', 'Bilder')}</b><span>24 Stunden abrufbar · max. ${MAX_IMAGES} pro Nachricht</span></div>
+              <button class="ibx-icon-btn ibx-icon-sm" data-act="att-remove" aria-label="Alle Bilder entfernen" title="Alle Bilder entfernen">${ic('x')}</button></div>
+            <div class="ibx-compose-imgs">${a.ids.map(id => `<span class="ibx-img"><img alt="Bild" data-photo-id="${esc(id)}" data-photo-size="thumb" />
+              <button type="button" class="ibx-img-x" data-act="img-remove" data-id="${esc(id)}" aria-label="Bild entfernen" title="Bild entfernen">${ic('x')}</button></span>`).join('')}</div>
+            ${a.ids.length < MAX_IMAGES ? `<div class="ibx-att-actions"><button type="button" class="btn btn-ghost btn-sm" data-act="compose-img">${ic('plus')}Weitere Bilder</button></div>` : ''}
           </div>`;
       } else {
         attBox = `
@@ -602,8 +729,10 @@
         ${attBox}
         <label class="ibx-label" for="ibxBody">Nachricht${a ? ' (optional)' : ''}</label>
         <textarea id="ibxBody" class="ibx-input ibx-textarea" rows="5" maxlength="${MAX_BODY}" placeholder="${a ? 'Ein paar Worte dazu …' : 'Deine Nachricht …'}">${esc(c.body)}</textarea>
+        <input type="file" id="ibxImgFile" class="ibx-file-input" accept="${IMG_ACCEPT}" multiple tabindex="-1" aria-hidden="true" />
         <div class="ibx-compose-foot">
           <span class="ibx-chars" id="ibxChars">${c.body.length}/${MAX_BODY}</span>
+          <span class="ibx-progress" id="ibxProgress" hidden></span>
           <div class="ibx-error ibx-inline-err" role="alert" ${c.error ? '' : 'hidden'}>${esc(c.error)}</div>
           <button type="submit" class="btn btn-primary" data-act="send-compose">${ic('send')}Senden</button>
         </div>
@@ -638,11 +767,27 @@
     if (input) input.setAttribute('aria-expanded', 'false');
   }
 
-  function attachmentPayload(att) {
+  // Fotos hochladen (über PhotoSync) und Anhang für inbox_send bauen. progress(text) zeigt den Stand.
+  async function attachmentPayload(att, to, progress) {
     if (!att) return null;
     if (att.kind === 'route') return att.data;
+    const onProgress = (i, n) => progress(i < n ? `Fotos werden hochgeladen … ${i + 1}/${n}` : '');
+    if (att.kind === 'image') {
+      const sync = photoSync();
+      if (!sync) throw new Error('Bilder senden ist gerade nicht verfügbar.');
+      const refs = await sync.sendToUserRefs(to, att.ids.slice(0, MAX_IMAGES), { onProgress });
+      if (!refs.length) throw new Error('Die Bilder sind auf diesem Gerät nicht mehr vorhanden.');
+      if (refs.length < att.ids.length) hint(`${att.ids.length - refs.length} Bild(er) konnten nicht gesendet werden.`);
+      return { transfers: refs };
+    }
     const d = Object.assign({}, att.data);
-    if (!att.withPhotos || att.tooBig) delete d.photos;
+    delete d.photos;                                   // alte Base64-Fotos nie mitschicken
+    if (att.withPhotos && att.photoIds.length && photoSync()) {
+      const refs = await photoSync().sendToUserRefs(to, att.photoIds, { onProgress });
+      if (refs.length) d.photoRefs = refs;
+      const miss = att.photoIds.length - refs.length;
+      if (miss > 0) hint(miss === 1 ? '1 Foto ist nicht auf diesem Gerät und wurde nicht mitgeschickt.' : `${miss} Fotos sind nicht auf diesem Gerät und wurden nicht mitgeschickt.`);
+    }
     return d;
   }
 
@@ -657,15 +802,81 @@
     if (!body && !c.att) { fail('Die Nachricht ist leer.'); panel.querySelector('#ibxBody').focus(); return; }
     if (body.length > MAX_BODY) { fail(`Die Nachricht ist zu lang (max. ${MAX_BODY} Zeichen).`); return; }
     fail('');
+    const progress = t => { const el = panel.querySelector('#ibxProgress'); if (el) { el.textContent = t; el.hidden = !t; } };
     await busy(btn, async () => {
       try {
-        const r = await rpc('inbox_send', { p_to: to, p_body: body, p_kind: c.att ? c.att.kind : 'text', p_attachment: attachmentPayload(c.att) });
+        const payload = await attachmentPayload(c.att, to, progress);
+        progress(c.att ? 'Wird gesendet …' : '');
+        const r = await rpc('inbox_send', { p_to: to, p_body: body, p_kind: c.att ? c.att.kind : 'text', p_attachment: payload });
+        progress('');
         S.compose = null;
         if (S.drafts && r && r.partner_id) delete S.drafts[r.partner_id];
         hint(c.att ? 'Gesendet ✓' : 'Nachricht gesendet ✓');
         openThread({ id: r.partner_id, username: r.partner });
         loadList();
-      } catch (e) { fail(errText(e)); }
+      } catch (e) { progress(''); fail(errText(e)); }
+    });
+  }
+
+  /* ═════════ BILDER AUSWÄHLEN (Neue Nachricht + Antwortfeld) ═════════ */
+  // Dateien prüfen und lokal speichern (PhotoStore, owner 'dm'). Rückgabe: { ids, errs }
+  async function importImages(files, max) {
+    const ps = photoStore();
+    if (!ps) throw new Error('Fotos können in diesem Browser nicht gespeichert werden.');
+    await ps.ready;
+    const list = [...(files || [])];
+    const ids = [], errs = [];
+    for (const f of list.slice(0, Math.max(0, max))) {
+      const v = ps.validate(f);
+      if (v && v.ok === false) { errs.push(v.error); continue; }
+      try { const r = await ps.importFile(f, { owner: 'dm' }); if (r && r.id) ids.push(r.id); }
+      catch (e) { errs.push(errText(e)); }
+    }
+    if (list.length > max) errs.push(`Höchstens ${MAX_IMAGES} Bilder pro Nachricht.`);
+    return { ids, errs };
+  }
+
+  async function onComposeFiles(input) {
+    const c = S.compose; if (!c) return;
+    const files = input.files; if (!files || !files.length) return;
+    saveComposeFields();
+    const have = c.att && c.att.kind === 'image' ? c.att.ids : [];
+    const progress = panel.querySelector('#ibxProgress');
+    if (progress) { progress.textContent = 'Bilder werden vorbereitet …'; progress.hidden = false; }
+    let r;
+    try { r = await importImages(files, MAX_IMAGES - have.length); }
+    catch (e) { r = { ids: [], errs: [errText(e)] }; }
+    input.value = '';
+    if (S.compose !== c) return;
+    if (r.ids.length) { c.att = { kind: 'image', ids: have.concat(r.ids) }; c.picker = null; }
+    c.error = r.errs.join(' ');
+    renderBody();
+  }
+
+  async function onReplyFiles(input) {
+    if (!S.partner) return;
+    const files = input.files; if (!files || !files.length) return;
+    const partner = S.partner;
+    const errEl = panel.querySelector('.ibx-reply-err');
+    const say = (msg, isErr) => { if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; errEl.classList.toggle('is-info', !isErr); } };
+    const ta = panel.querySelector('#ibxReply');
+    const body = ta ? ta.value.trim().slice(0, MAX_BODY) : '';
+    const btn = panel.querySelector('[data-act="reply-img"]');
+    await busy(btn, async () => {
+      try {
+        say('Bilder werden vorbereitet …');
+        const r = await importImages(files, MAX_IMAGES);
+        input.value = '';
+        if (!r.ids.length) { say(r.errs.join(' ') || 'Keine Bilder ausgewählt.', true); return; }
+        const payload = await attachmentPayload({ kind: 'image', ids: r.ids }, partner.username,
+          t => say(t || 'Wird gesendet …'));
+        await rpc('inbox_send', { p_to: partner.username, p_body: body, p_kind: 'image', p_attachment: payload });
+        say(r.errs.join(' '), true);
+        if (S.drafts) delete S.drafts[partner.id];
+        const t = panel.querySelector('#ibxReply'); if (t && body) { t.value = ''; autoGrow(t); }
+        if (S.partner && S.partner.id === partner.id) await loadThread(partner.id, { keep: true });
+        soon('list', loadList, 500);
+      } catch (e) { say(errText(e), true); }
     });
   }
 
@@ -755,7 +966,39 @@
         const b = panel.querySelector('#ibxBody'); if (b) b.focus();
         break;
       }
-      case 'att-remove': if (S.compose) { S.compose.att = null; saveComposeFields(); renderBody(); } break;
+      case 'att-remove':
+        if (S.compose) {
+          const a = S.compose.att;
+          if (a && a.kind === 'image') dropLocalImages(a.ids);
+          S.compose.att = null; saveComposeFields(); renderBody();
+        }
+        break;
+      case 'img-remove': {
+        const a = S.compose && S.compose.att;
+        if (!a || a.kind !== 'image') break;
+        saveComposeFields();
+        a.ids = a.ids.filter(x => x !== d.id); dropLocalImages([d.id]);
+        if (!a.ids.length) S.compose.att = null;
+        renderBody();
+        break;
+      }
+      case 'compose-img': { saveComposeFields(); const f = panel.querySelector('#ibxImgFile'); if (f) f.click(); break; }
+      case 'reply-img': { const f = panel.querySelector('#ibxReplyFile'); if (f) f.click(); break; }
+      case 'img-open':
+        if (window.PhotoSync && typeof window.PhotoSync.showPhoto === 'function' && !el.classList.contains('is-wait')) {
+          window.PhotoSync.showPhoto(d.photo, { title: S.partner ? 'Bild von ' + (el.closest('.is-mine') ? 'dir' : S.partner.username) : 'Bild' });
+        }
+        break;
+      case 'device-yes': case 'device-no':
+        await busy(el, async () => {
+          if (!window.PhotoSync || typeof window.PhotoSync.answerPrompt !== 'function') { hint('Gerade nicht verfügbar.'); return; }
+          await window.PhotoSync.answerPrompt(d.act === 'device-yes');
+          updateBadge(); renderTabs(); renderBody();
+        });
+        break;
+      case 'device-settings':
+        if (window.PhotoSync && typeof window.PhotoSync.openSettings === 'function') window.PhotoSync.openSettings();
+        break;
       case 'picker':
         if (S.compose) {
           saveComposeFields(); S.compose.picker = d.kind; S.compose.pickQ = ''; renderBody();
@@ -903,6 +1146,19 @@
   }
   function onChange(e) {
     if (e.target.id === 'ibxWithPhotos' && S.compose && S.compose.att) S.compose.att.withPhotos = !!e.target.checked;
+    else if (e.target.id === 'ibxImgFile') onComposeFiles(e.target);
+    else if (e.target.id === 'ibxReplyFile') onReplyFiles(e.target);
+  }
+  // Ausgewählte, aber nicht gesendete Bilder wieder vom Gerät entfernen
+  function dropLocalImages(ids) {
+    const ps = photoStore(); if (!ps || typeof ps.remove !== 'function') return;
+    (ids || []).forEach(id => { ps.remove(id).catch(() => {}); });
+  }
+  function hydrateCompose() {
+    const ps = window.PhotoStore;
+    if (ps && typeof ps.hydrate === 'function' && panel && S.compose && S.compose.att && S.compose.att.kind === 'image') {
+      try { ps.hydrate(panel); } catch (e) { /* egal */ }
+    }
   }
   function onKey(e) {
     const t = e.target;
@@ -982,7 +1238,7 @@
     const copy = {
       name: d.name, category: d.category, lat: d.lat, lng: d.lng,
       status: 'visited', date: d.date || '', difficulty: d.difficulty, condition: d.condition,
-      danger: d.danger || '', note: d.note || '', photos: Array.isArray(d.photos) ? d.photos : [],
+      danger: d.danger || '', note: d.note || '', photoIds: [],   // Fotos liegen nur auf den Geräten der anderen Person
       visitedWith: 'friends',
       companions: [from].concat(others).filter(Boolean),
       companionNames: Array.isArray(d.companionNames) ? d.companionNames : [],
@@ -992,7 +1248,6 @@
     closeInbox();
     const ok = window.openAddModalPrefilled(copy, { title: 'Ort übernehmen' });
     if (ok === false) { S.pendingAccept = null; return; }
-    if (d.photosOmitted) hint('Fotos waren zu groß und wurden nicht mitgeschickt.');
   }
 
   async function getAttachment(id) {
@@ -1009,13 +1264,27 @@
     const d = r.data;
     if (!confirmIfOwn(d.lat, d.lng)) return;
     // Persönliche Angaben der anderen Person (Besuch, Begleitung, Termin) nicht übernehmen
+    // Mitgeschickte Fotos (24 h abrufbar) als eigene Fotos mit neuen IDs holen
+    const refs = refsOf(d);
+    const photoIds = [];
+    let lost = 0;
+    if (refs.length && window.PhotoSync && typeof window.PhotoSync.fetch === 'function') {
+      for (let i = 0; i < refs.length; i++) {
+        hint(`Fotos werden geholt … ${i + 1}/${refs.length}`);
+        try {
+          const id = await window.PhotoSync.fetch(refs[i].transferId, { owner: 'own', ref: null, newId: true, photoId: refs[i].photoId });
+          if (id) photoIds.push(id); else lost++;
+        } catch (e) { lost++; console.warn('Foto konnte nicht geholt werden:', e); }
+      }
+    } else lost = refs.length;
     const copy = {
       name: d.name, category: d.category, lat: d.lat, lng: d.lng, status: 'wishlist',
       difficulty: d.difficulty, condition: d.condition, danger: d.danger || '', note: d.note || '',
-      photos: Array.isArray(d.photos) ? d.photos : [],
+      photoIds: photoIds.slice(0, 30),
     };
     closeInbox();
     window.openAddModalPrefilled(copy, { title: 'Ort übernehmen' });
+    if (lost) hint(lost === 1 ? '1 Foto ist nicht mehr verfügbar (älter als 24 Stunden).' : `${lost} Fotos sind nicht mehr verfügbar (älter als 24 Stunden).`);
   }
 
   async function toggleStops(btn, id) {
@@ -1088,20 +1357,18 @@
   }
 
   /* ═════════ TEILEN (Schnittstelle für app.js / route.js) ═════════ */
-  function placeSize(obj) { try { return JSON.stringify(obj).length; } catch (e) { return Infinity; } }
-
   function placeAttachment(place) {
     if (!place || typeof place !== 'object' || !place.name) return null;
-    const photos = (Array.isArray(place.photos) ? place.photos : []).filter(s => typeof s === 'string' && /^data:image\//i.test(s));
+    // Fotos: nur Verweise (photoIds) – hochgeladen wird erst beim Senden über PhotoSync
+    const photoIds = (Array.isArray(place.photoIds) ? place.photoIds : []).filter(isUuid).slice(0, 30);
     // Begleiter/Persönliches anderer Leute nicht mitschicken
     const data = {
       name: place.name, category: place.category, lat: place.lat, lng: place.lng,
       status: place.status === 'visited' ? 'visited' : 'wishlist', revisit: place.revisit === true,
       date: place.date || null, difficulty: place.difficulty, condition: place.condition,
-      danger: place.danger || '', note: place.note || '', photos,
+      danger: place.danger || '', note: place.note || '',
     };
-    const tooBig = photos.length > 0 && placeSize(data) > MAX_ATTACH;
-    return { kind: 'place', data, photos: photos.length, withPhotos: photos.length > 0 && !tooBig, tooBig };
+    return { kind: 'place', data, photoIds, withPhotos: photoIds.length > 0 };
   }
 
   function routeAttachment(route) {
@@ -1187,7 +1454,7 @@
     }
     // 2) Begleiter-Accounts benachrichtigen (Server: einmal pro Ort und Person, Blockierungen, Rate-Limit).
     //    Nur bei neuem Ort oder neu hinzugekommenen Account-Begleitern. Gesendet wird nur die Orts-ID –
-    //    der Server liest die Daten (inkl. Fotos) selbst aus dem gespeicherten eigenen Ort.
+    //    der Server liest die Daten selbst aus dem gespeicherten eigenen Ort (Fotos liegen nur auf den Geräten, kommen nicht mit).
     const me = normName(S.username);
     const comps = companionSet(p, me);
     const before = S.knownCompanions.get(String(p.id));
@@ -1245,6 +1512,7 @@
     saveDraft();
     const body = panel.querySelector('.ibx-body');
     body.innerHTML = threadHtml();
+    hydrateImages();
     const nl = panel.querySelector('.ibx-msgs'); if (nl) nl.scrollTop = top;
   }
 
@@ -1286,7 +1554,7 @@
       summary: { unread: 0, invites: 0, suggestions: 0 },
       convs: [], invites: [], suggestions: [], loaded: false, listError: '',
       partner: null, messages: [], compose: null, blocked: [], notice: null, pendingAccept: null, drafts: {},
-      knownCompanions: new Map(),
+      knownCompanions: new Map(), imgGone: new Set(), imgBusy: new Set(),
     });
     updateBadge();
   }
@@ -1294,6 +1562,12 @@
 
   window.addEventListener('lp:auth', e => onAuth(e.detail && e.detail.user));
   window.addEventListener('lp:place-saved', onPlaceSaved);
+  // Foto-Sync (js/photosync.js): Geräte-Frage ein-/ausblenden, Zähler aktualisieren
+  let lastPrompt = false;
+  window.addEventListener('lp:photosync', () => {
+    const p = devicePrompt(); if (p === lastPrompt) return; lastPrompt = p;
+    updateBadge(); if (S.open && S.view === 'list') { renderTabs(); renderBody(); }
+  });
   window.addEventListener('lp:places-loaded', () => { if (S.uid) snapshotCompanions(); });
   // Vorschau / Lobby: offenes Fenster schließen
   window.addEventListener('lp:view', e => { if (S.open && (isPreview() || (e.detail && e.detail.view !== 'app'))) closeInbox(); });

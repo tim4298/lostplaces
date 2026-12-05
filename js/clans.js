@@ -40,6 +40,7 @@
     search:  '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
     lock:    '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    image:   '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/>',
   };
   function ic(name, cls) { return `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`; }
   // Text sicher ausgeben (escHtml aus app.js; Attribute immer in doppelten Anführungszeichen)
@@ -113,6 +114,55 @@
     if (/JWT|not authenticated/i.test(m)) return 'Bitte melde dich erneut an.';
     return m;
   }
+  /* ═════════ FOTOS (Update 5) ═════════
+     Fotos liegen nur auf den Geräten. Im Clan laufen sie über einen 24-h-Zwischenspeicher:
+     window.PhotoStore (lokal speichern/anzeigen, js/photostore.js) und window.PhotoSync
+     (hoch-/herunterladen, js/photosync.js). Fehlt eines davon, gibt es im Clan keine Foto-Knöpfe. */
+  const IMG_MAX_MSG = 10;                 // Bilder pro Nachricht / pro geteiltem Ort
+  const IMG_OLD_MS = 48 * 3600 * 1000;    // so alt: sicher abgelaufen, keine Anfrage nötig
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const PS = () => window.PhotoStore || null;
+  const PY = () => window.PhotoSync || null;
+  const hasPhotos = () => !!(PS() && PY() && typeof PS().importFile === 'function' && typeof PY().sendToClan === 'function');
+  const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : n ? Math.max(1, Math.round(n / 1024)) + ' KB' : '';
+  }
+  // Zuordnung Übertragung → lokale Foto-ID (falls beim Herunterladen eine neue ID entstand)
+  function imgMapKey() { return 'lp-clan-imgmap:' + (S.uid || ''); }
+  function imgMap() {
+    if (!S.imgMap) { try { S.imgMap = JSON.parse(store.get(imgMapKey()) || '{}') || {}; } catch (e) { S.imgMap = {}; } }
+    return S.imgMap;
+  }
+  function imgMapSet(tid, id) {
+    const m = imgMap();
+    m[tid] = id;
+    const keys = Object.keys(m);
+    if (keys.length > 800) keys.slice(0, keys.length - 800).forEach(k => { delete m[k]; });
+    store.set(imgMapKey(), JSON.stringify(m));
+  }
+  // Übertragungen aus einer Nachricht / einem Ort: nur gültige Einträge
+  function cleanTransfers(arr) {
+    return (Array.isArray(arr) ? arr : []).filter(t => t && UUID_RE.test(String(t.transferId || '')) && UUID_RE.test(String(t.photoId || ''))).slice(0, 30);
+  }
+  // Höchstens 4 Statusabfragen gleichzeitig
+  let imgActive = 0; const imgWait = [];
+  async function limited(fn) {
+    while (imgActive >= 4) await new Promise(r => imgWait.push(r));
+    imgActive++;
+    try { return await fn(); }
+    finally { imgActive--; const w = imgWait.shift(); if (w) w(); }
+  }
+  async function loadSettings() {
+    if (!S.uid) return;
+    try {
+      const r = await rpc('photo_get_settings');
+      const o = Array.isArray(r) ? r[0] : r;
+      S.autosave = !!(o && o.clan_autosave);
+    } catch (e) { /* Einstellung bleibt aus */ }
+  }
+
   const timers = {};
   function soon(key, fn, ms) { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms || 300); }
 
@@ -131,6 +181,8 @@
     homeForm: null,     // 'create' | 'join' | null – aufgeklapptes Formular in der Clan-Liste
     placeFilter: {},    // je Liste: { q, cat, by }
     clanMap: null,      // aktive Clan-Karte: { id, name, color, layer, count }
+    // Fotos (Update 5): Zustand je Übertragung { state: new|local|avail|loading|expired|error|nostore, localId, url, size }
+    img: {}, imgBusy: {}, imgMap: null, autosave: false, photoDraft: null, viewer: null,
   };
   let overlay, panel, elHead, elTabs, elBody, elComposer, elSheet, elToast;
 
@@ -208,6 +260,7 @@
     S.open = true;
     overlay.hidden = false;
     document.body.classList.add('clan-is-open');
+    loadSettings();
     if (S.view === 'clan' && S.clanId) { renderClan(); reloadClan(true); if (S.tab === 'chat') { loadMessages(false); markRead(); } }
     else { S.view = 'home'; renderHome(); refreshOverview(); }
     clearInterval(S.pollTimer);
@@ -225,6 +278,7 @@
 
   function closePanel() {
     if (!overlay) return;
+    closeViewer();
     closeSheet();
     S.open = false;
     overlay.hidden = true;
@@ -495,6 +549,8 @@
     elComposer.dataset.clan = S.clanId;
     elComposer.innerHTML = `
       <div class="clan-compose-tools">
+        ${hasPhotos() ? `<button class="clan-tool" data-act="pick-photo" title="Bilder in den Chat senden">${ic('image')}Foto</button>
+        <input type="file" id="clanPhotoInput" accept="${PHOTO_ACCEPT}" multiple hidden />` : ''}
         <button class="clan-tool" data-act="sheet-share">${ic('pin')}Ort teilen</button>
         <button class="clan-tool" data-act="sheet-poll">${ic('poll')}Umfrage „Sollen wir dort hin?“</button>
       </div>
@@ -556,6 +612,7 @@
     }
     S.messages.forEach((m, i) => { html += msgHtml(m, S.messages[i - 1]); });
     elBody.innerHTML = `<div class="clan-chat" id="clanChat">${html}</div>`;
+    resolveImages(elBody);
     if (mode === 'keep') elBody.scrollTop = elBody.scrollHeight - oldH + oldTop;
     else if (mode === 'bottom' || nearBottom) elBody.scrollTop = elBody.scrollHeight;
     else elBody.scrollTop = oldTop;
@@ -577,8 +634,14 @@
       const key = reg('m' + m.id, p.place, p.source, S.clanId);
       content = `<div class="clan-bubble clan-bubble-card">
           <div class="clan-card-kicker">${ic('pin')}${p.list ? 'Ort geteilt · ' + esc(LIST_LABEL[p.list] || '') : 'Ort geteilt'}</div>
-          ${placeCardHtml(p.place, key, { companions: p.companions })}
+          ${placeCardHtml(p.place, key, { companions: p.companions, who: m.username, when: m.created_at, mine })}
           ${m.body ? `<div class="clan-card-comment">${fmtBody(m.body)}</div>` : ''}
+        </div>`;
+    } else if (m.kind === 'image') {
+      const grp = hasPhotos() ? imgGroupHtml(m.payload && m.payload.transfers, m.username, m.created_at, S.clanId, mine, 'is-chat') : '';
+      content = `<div class="clan-bubble clan-bubble-img">
+          ${grp || `<div class="clan-img-gone">${ic('image', 'clan-img-ic')}<span>${hasPhotos() ? 'Bild' : 'Bilder lassen sich auf diesem Gerät gerade nicht anzeigen.'}</span></div>`}
+          ${m.body ? `<div class="clan-img-caption">${fmtBody(m.body)}</div>` : ''}
         </div>`;
     } else if (m.kind === 'poll') content = pollHtml(m);
     else content = `<div class="clan-bubble">${fmtBody(m.body)}</div>`;
@@ -632,7 +695,7 @@
         </div>`;
     } else {
       main = (type === 'remove' ? `<div class="clan-card-kicker">${ic('trash')}Ort entfernen? · ${esc(LIST_LABEL[p.list] || '')}</div>` : '')
-        + placeCardHtml(p.place, key, {});
+        + placeCardHtml(p.place, key, { who: m.username, when: m.created_at, mine: m.user_id === S.uid });
     }
     const qIcon = type === 'kick' ? 'kick' : type === 'remove' ? 'trash' : 'poll';
     return `<div class="clan-bubble clan-poll is-${esc(status)} is-type-${esc(type)}">
@@ -664,7 +727,9 @@
     if (diff) meta.push('Schwierigkeit ' + diff + '/5');
     if (place.condition) meta.push(esc(place.condition));
     const comps = Array.isArray(opts.companions) && opts.companions.length ? opts.companions : null;
-    return `<button class="clan-place" data-act="show-place" data-key="${esc(key)}" title="Auf der Karte zeigen">
+    // Fotos am Ort (Verweise auf 24-h-Übertragungen), unter der Karte – nicht im Knopf (Knöpfe nicht verschachteln)
+    const strip = hasPhotos() ? imgGroupHtml(place.photoRefs, opts.who, opts.when, S.clanId, opts.mine, 'is-strip') : '';
+    const btn = `<button class="clan-place" data-act="show-place" data-key="${esc(key)}" title="Auf der Karte zeigen">
         <span class="clan-place-emoji" aria-hidden="true">${catIcon(place.category)}</span>
         <span class="clan-place-info">
           <span class="clan-place-name">${esc(place.name)}</span>
@@ -675,6 +740,279 @@
         </span>
         <span class="clan-place-go" aria-hidden="true">${ic('map')}</span>
       </button>`;
+    return strip ? `<div class="clan-place-wrap">${btn}${strip}</div>` : btn;
+  }
+
+  /* ═════════ BILDER ANZEIGEN (Chat, Ortskarten) ═════════ */
+  const GONE_NOTE = (who, when) => `${who || 'Jemand'} hat am ${fmtDate(when) || '??.??.????'} ein Bild gepostet, das nicht mehr verfügbar ist.`;
+
+  function imgInnerHtml(tid, d) {
+    const st = S.img[tid] || { state: 'new' };
+    switch (st.state) {
+      case 'local':
+        return `<button type="button" class="clan-img-thumb" data-act="img-view" data-transfer="${esc(tid)}" title="Bild ansehen" aria-label="Bild ansehen"><img src="${esc(st.url)}" alt="Bild von ${esc(d.who || 'Clan-Mitglied')}" loading="lazy" decoding="async" /></button>`;
+      case 'avail':
+        return `<div class="clan-img-card">${ic('image', 'clan-img-ic')}<span class="clan-img-size">${esc(fmtSize(d.size || st.size)) || 'Bild'}</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-act="img-save" data-transfer="${esc(tid)}" title="Bild auf dieses Gerät laden">${ic('download')}Speichern</button></div>`;
+      case 'loading':
+      case 'new':
+        return `<div class="clan-img-card"><span class="clan-spinner" aria-hidden="true"></span><span class="clan-img-size">${st.state === 'loading' ? 'Wird geladen…' : ''}</span></div>`;
+      case 'expired':
+        return `<div class="clan-img-gone">${ic('image', 'clan-img-ic')}<span>${esc(GONE_NOTE(d.who, d.when))}</span></div>`;
+      case 'error':
+        return `<div class="clan-img-card"><span class="clan-img-size">${esc(st.msg || 'Das Bild ließ sich nicht laden.')}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="img-retry" data-transfer="${esc(tid)}">${ic('refresh')}Nochmal</button></div>`;
+      default: // nostore
+        return `<div class="clan-img-gone">${ic('image', 'clan-img-ic')}<span>Bilder lassen sich auf diesem Gerät gerade nicht anzeigen.</span></div>`;
+    }
+  }
+
+  function imgSlotHtml(t, who, when, clanId, mine) {
+    const tid = String(t.transferId);
+    const st = S.img[tid] ? S.img[tid].state : 'new';
+    const d = { who, when, size: t.size };
+    return `<div class="clan-img is-${st}" data-transfer="${esc(tid)}" data-photo="${esc(t.photoId)}" data-size="${Number(t.size) || 0}" data-who="${esc(who || '')}" data-when="${esc(when || '')}" data-clan="${esc(clanId || '')}" data-mine="${mine ? '1' : ''}">${imgInnerHtml(tid, d)}</div>`;
+  }
+
+  // Mehrere Bilder als Raster (cls: 'is-chat' oder 'is-strip' für Ortskarten)
+  function imgGroupHtml(list, who, when, clanId, mine, cls) {
+    list = cleanTransfers(list).slice(0, IMG_MAX_MSG);
+    if (!list.length) return '';
+    const allGone = list.every(t => S.img[String(t.transferId)] && S.img[String(t.transferId)].state === 'expired');
+    return `<div class="clan-imgs ${cls} n-${Math.min(list.length, 4)}${allGone ? ' all-expired' : ''}">${list.map(t => imgSlotHtml(t, who, when, clanId, mine)).join('')}</div>`;
+  }
+
+  function setImg(tid, st) {
+    S.img[tid] = Object.assign({ at: Date.now() }, st);
+    paintImg(tid);
+  }
+
+  function paintImg(tid) {
+    if (!overlay) return;
+    overlay.querySelectorAll('.clan-img').forEach(el => {
+      if (el.dataset.transfer !== tid) return;
+      const st = S.img[tid] || { state: 'new' };
+      el.className = 'clan-img is-' + st.state;
+      el.innerHTML = imgInnerHtml(tid, { who: el.dataset.who, when: el.dataset.when, size: el.dataset.size });
+      const grp = el.closest('.clan-imgs');
+      if (grp) {
+        const all = [...grp.querySelectorAll('.clan-img')];
+        grp.classList.toggle('all-expired', all.length > 0 && all.every(x => x.classList.contains('is-expired')));
+      }
+    });
+  }
+
+  // Zustand der Bilder im Element bestimmen (lokal vorhanden? noch abrufbar? abgelaufen?)
+  function resolveImages(root) {
+    if (!root) return;
+    root.querySelectorAll('.clan-img').forEach(el => {
+      const tid = el.dataset.transfer;
+      if (!tid) return;
+      const st = S.img[tid];
+      if (st && st.state !== 'new' && !(st.state === 'avail' && Date.now() - st.at > 60000)) return;
+      if (S.imgBusy[tid]) return;
+      if (!st) S.img[tid] = { state: 'new', at: Date.now() };
+      S.imgBusy[tid] = resolveOne(tid, el.dataset).catch(e => { console.warn('Clan-Bild:', e); setImg(tid, { state: 'error' }); })
+        .then(() => { delete S.imgBusy[tid]; });
+    });
+  }
+
+  async function resolveOne(tid, d) {
+    const P = PS(), Y = PY();
+    if (!P || !Y) { setImg(tid, { state: 'nostore' }); return; }
+    // 1) Schon auf diesem Gerät?
+    const ids = [imgMap()[tid], d.photo].filter(Boolean);
+    for (const id of ids) {
+      let has = false;
+      try { has = await P.has(id); } catch (e) { has = false; }
+      if (!has) continue;
+      let url = null;
+      try { url = (typeof P.getThumbUrl === 'function' && await P.getThumbUrl(id)) || (typeof P.getUrl === 'function' && await P.getUrl(id)); } catch (e) { url = null; }
+      if (url) { setImg(tid, { state: 'local', localId: id, url }); return; }
+    }
+    // 2) Noch im Zwischenspeicher (24 h)?
+    const age = Date.now() - new Date(d.when).getTime();
+    if (isFinite(age) && age > IMG_OLD_MS) { setImg(tid, { state: 'expired' }); return; }
+    let status = null;
+    try { status = await limited(() => Y.status(tid)); }
+    catch (e) { setImg(tid, { state: 'error', msg: 'Keine Verbindung.' }); return; }
+    if (status === 'expired' || status === 'missing') { setImg(tid, { state: 'expired' }); return; }
+    setImg(tid, { state: 'avail', size: Number(d.size) || 0 });
+    // 3) Automatisch speichern (nur fremde Bilder)
+    if (S.autosave && !d.mine) await fetchImg(tid, d, true);
+  }
+
+  async function fetchImg(tid, d, silent) {
+    const P = PS(), Y = PY();
+    if (!P || !Y || (S.img[tid] && S.img[tid].state === 'loading')) return;
+    setImg(tid, { state: 'loading' });
+    try {
+      const id = await Y.fetch(tid, { owner: 'clan', ref: d.clan || S.clanId || null });
+      if (!id) { setImg(tid, { state: 'expired' }); return; }
+      imgMapSet(tid, id);
+      const url = (typeof P.getThumbUrl === 'function' && await P.getThumbUrl(id)) || (typeof P.getUrl === 'function' && await P.getUrl(id));
+      if (!url) throw new Error('Das Bild ließ sich nicht anzeigen.');
+      setImg(tid, { state: 'local', localId: id, url });
+      if (!silent) toast('Bild gespeichert ✓');
+    } catch (e) {
+      setImg(tid, { state: 'avail', size: Number(d.size) || 0 });
+      if (!silent) toast(errText(e), 'error'); else console.warn('Clan-Bild automatisch speichern:', e);
+    }
+  }
+
+  // Neue Bild-Nachricht per Echtzeit: bei „automatisch speichern“ gleich holen (auch bei geschlossenem Fenster)
+  function autoSaveRow(row) {
+    if (!S.autosave || !hasPhotos() || !row || row.user_id === S.uid) return;
+    cleanTransfers(row.payload && row.payload.transfers).slice(0, IMG_MAX_MSG).forEach(t => {
+      const tid = String(t.transferId);
+      if (S.img[tid] || S.imgBusy[tid]) return;
+      S.img[tid] = { state: 'new', at: Date.now() };
+      S.imgBusy[tid] = resolveOne(tid, { photo: t.photoId, size: t.size, when: row.created_at, clan: row.clan_id, mine: '' })
+        .catch(() => {}).then(() => { delete S.imgBusy[tid]; });
+    });
+  }
+
+  // Foto-Ansicht (groß) im Clan-Fenster
+  async function openViewer(tid) {
+    const st = S.img[tid];
+    const P = PS();
+    if (!st || st.state !== 'local' || !P) return;
+    let url = st.url;
+    try { if (typeof P.getUrl === 'function') url = (await P.getUrl(st.localId)) || url; } catch (e) { /* Vorschau reicht */ }
+    closeViewer();
+    const v = document.createElement('div');
+    v.className = 'clan-viewer';
+    v.setAttribute('role', 'dialog');
+    v.setAttribute('aria-modal', 'true');
+    v.setAttribute('aria-label', 'Bild');
+    v.dataset.act = 'viewer-close';
+    v.innerHTML = `
+      <img src="${esc(url)}" alt="Bild" data-act="noop" />
+      <div class="clan-viewer-bar">
+        <button class="btn btn-secondary btn-sm" data-act="viewer-save" data-id="${esc(st.localId)}">${ic('download')}In Fotos sichern</button>
+        <button class="btn btn-ghost btn-sm" data-act="viewer-close">${ic('x')}Schließen</button>
+      </div>`;
+    panel.appendChild(v);
+    S.viewer = v;
+    const b = v.querySelector('button'); if (b) b.focus();
+  }
+  function closeViewer() {
+    if (S.viewer) { S.viewer.remove(); S.viewer = null; }
+  }
+
+  /* ═════════ BILDER SENDEN (Chat) ═════════ */
+  async function onPhotoFiles(input) {
+    const files = [...(input.files || [])];
+    input.value = '';
+    if (!files.length) return;
+    const P = PS();
+    if (!hasPhotos()) { toast('Fotos sind gerade nicht verfügbar.', 'error'); return; }
+    const have = S.photoDraft ? S.photoDraft.files : [];
+    const ok = []; let firstErr = '';
+    for (const f of files) {
+      let v = null;
+      try { v = await P.validate(f); } catch (e) { v = { ok: false, error: errText(e) }; }
+      if (v && v.ok) ok.push(f); else if (!firstErr) firstErr = (v && v.error) || 'Dieses Bild kann nicht verwendet werden.';
+    }
+    if (firstErr) toast(firstErr, 'error');
+    if (!ok.length) return;
+    let all = have.concat(ok);
+    if (all.length > IMG_MAX_MSG) { toast(`Höchstens ${IMG_MAX_MSG} Bilder pro Nachricht.`, 'error'); all = all.slice(0, IMG_MAX_MSG); }
+    openPhotoSheet(all);
+  }
+
+  function revokeDraft() {
+    if (S.photoDraft && S.photoDraft.urls) S.photoDraft.urls.forEach(u => { if (u) URL.revokeObjectURL(u); });
+    S.photoDraft = null;
+  }
+
+  function openPhotoSheet(files) {
+    if (!S.clan) return;
+    const caption = (elSheet.querySelector('#clanPhotoCaption') || {}).value || '';
+    closeSheet();
+    const urls = files.map(f => (/^image\/(jpeg|png|webp)$/i.test(f.type) ? URL.createObjectURL(f) : null));
+    S.photoDraft = { files, urls };
+    S.sheetState = { mode: 'photos' };
+    elSheet.innerHTML = `
+      <div class="clan-sheet" role="dialog" aria-modal="true" aria-labelledby="clanSheetTitle">
+        <div class="clan-sheet-head">
+          <h3 class="clan-sheet-title" id="clanSheetTitle">Bilder im Chat senden</h3>
+          <button class="clan-icon-btn" data-act="sheet-close" aria-label="Schließen">${ic('x')}</button>
+        </div>
+        <div class="clan-sheet-body">
+          <div class="clan-draft">${files.map((f, i) => `
+            <div class="clan-draft-item" title="${esc(f.name)}">
+              ${urls[i] ? `<img src="${esc(urls[i])}" alt="" />` : `<span class="clan-draft-name">${ic('image')}<span>${esc(f.name)}</span></span>`}
+              <button type="button" class="clan-draft-del" data-act="draft-del" data-i="${i}" aria-label="Bild entfernen">${ic('x')}</button>
+            </div>`).join('')}
+            ${files.length < IMG_MAX_MSG ? `<button type="button" class="clan-draft-add" data-act="pick-photo" aria-label="Weitere Bilder hinzufügen">${ic('plus')}</button>` : ''}
+          </div>
+          <label class="clan-label" for="clanPhotoCaption">Text zu den Bildern <span class="clan-opt">(optional)</span></label>
+          <input class="clan-input" id="clanPhotoCaption" maxlength="500" placeholder="z.B. Eingang von hinten" autocomplete="off" data-autofocus />
+          <p class="clan-note">Die Bilder bleiben in voller Qualität bei dir. Die anderen im Clan können sie <b>24 Stunden</b> lang abrufen – danach sind sie vom Server gelöscht.</p>
+        </div>
+        <div class="clan-sheet-foot">
+          <button class="btn btn-ghost" data-act="sheet-close">Abbrechen</button>
+          <button class="btn btn-primary" data-act="photos-submit" id="clanPhotoSubmit">${ic('send')}${files.length === 1 ? 'Bild senden' : files.length + ' Bilder senden'}</button>
+        </div>
+      </div>`;
+    elSheet.hidden = false;
+    const c = elSheet.querySelector('#clanPhotoCaption'); if (c) { c.value = caption; c.focus(); }
+  }
+
+  async function submitPhotos(btn) {
+    const dr = S.photoDraft;
+    const clanId = S.clanId;
+    const P = PS(), Y = PY();
+    if (!dr || !dr.files.length || !clanId || !P || !Y) return;
+    const caption = ((elSheet.querySelector('#clanPhotoCaption') || {}).value || '').trim();
+    const files = dr.files.slice();
+    const label = t => { if (btn && btn.isConnected) btn.innerHTML = ic('send') + esc(t); };
+    const ids = [];
+    await busy(btn, async () => {
+      try {
+        for (let i = 0; i < files.length; i++) {
+          label(files.length > 1 ? `Bild ${i + 1} von ${files.length} wird vorbereitet…` : 'Wird vorbereitet…');
+          const meta = await P.importFile(files[i], { owner: 'clan', ref: clanId });
+          ids.push(meta.id);
+        }
+        label('Wird hochgeladen…');
+        const refs = cleanTransfers(await Y.sendToClan(clanId, ids, {}));
+        if (!refs.length) throw new Error('Das Hochladen hat nicht geklappt.');
+        const msgId = await rpc('clan_send_image', { p_clan: clanId, p_transfers: refs.map(r => r.transferId), p_body: caption || null });
+        closeSheet();
+        if (S.tab !== 'chat') setTab('chat');
+        if (msgId) await fetchOne(msgId);
+        elBody.scrollTop = elBody.scrollHeight;
+        markRead();
+      } catch (e) {
+        // Aufräumen: lokale Kopien der nicht gesendeten Bilder wieder entfernen
+        ids.forEach(id => { try { Promise.resolve(P.remove(id)).catch(() => {}); } catch (e2) { /* egal */ } });
+        throw e;
+      } finally {
+        label(files.length === 1 ? 'Bild senden' : files.length + ' Bilder senden');
+      }
+    });
+  }
+
+  // Fotos eines eigenen Ortes für den Clan hochladen → Verweise für place.photoRefs
+  async function uploadPlacePhotos(clanId, photoIds) {
+    const P = PS(), Y = PY();
+    if (!P || !Y) return [];
+    const local = [];
+    for (const id of (photoIds || []).slice(0, IMG_MAX_MSG)) {
+      try { if (await P.has(id)) local.push(id); } catch (e) { /* überspringen */ }
+    }
+    if (!local.length) return [];
+    const refs = cleanTransfers(await Y.sendToClan(clanId, local, {}));
+    return refs.map(r => ({ transferId: r.transferId, photoId: r.photoId, mime: r.mime || '', size: Number(r.size) || 0 }));
+  }
+  async function localPhotoCount(photoIds) {
+    const P = PS();
+    if (!P || !hasPhotos()) return 0;
+    let n = 0;
+    for (const id of (photoIds || []).slice(0, IMG_MAX_MSG)) { try { if (await P.has(id)) n++; } catch (e) { /* egal */ } }
+    return n;
   }
 
   async function sendMessage(btn) {
@@ -833,7 +1171,7 @@
       const isOwn = cp.source_place_id && own.has(cp.source_place_id);
       const near = isOwn ? null : ownNear(cp.place);
       return `<div class="clan-cp">
-          ${placeCardHtml(cp.place, key, { companions: cp.companions })}
+          ${placeCardHtml(cp.place, key, { companions: cp.companions, who: cp.added_by, when: cp.created_at, mine: !!cp.source_place_id && own.has(cp.source_place_id) })}
           <div class="clan-cp-foot">
             <span class="clan-cp-by">von ${esc(cp.added_by)} · ${esc(fmtDate(cp.created_at))}${isOwn ? ' · <span class="clan-chip-mini">dein Ort</span>' : ''}${near ? ` · <span class="clan-chip-mini">${esc(ownNearText(near))}</span>` : ''}</span>
             <span class="clan-cp-actions">
@@ -849,6 +1187,7 @@
     }).join('');
     box.innerHTML = items.length ? `<div class="clan-cp-list">${cards}</div>`
       : `<div class="clan-empty clan-empty-small">Keine Treffer.${(f.q || filterCount(f)) ? ` <button class="clan-link-btn" data-act="cpf-reset">Suche und Filter zurücksetzen</button>` : ''}</div>`;
+    resolveImages(box);
   }
 
   // Ort auf der Karte zeigen: eigener Ort → Detailansicht, sonst hinfliegen + Markierung
@@ -871,24 +1210,60 @@
     setTimeout(() => { if (S.tempMarker) S.tempMarker.openPopup(); }, 850);
   }
 
-  // Clan-Ort in die eigenen Orte übernehmen (als Merkliste, ohne Fotos)
+  // Clan-Ort in die eigenen Orte übernehmen (als Merkliste). Fotos (24 h abrufbar oder schon auf diesem Gerät)
+  // kommen als eigene Fotos mit neuen IDs mit.
   async function adoptPlace(key, btn) {
     const r = S.reg[key];
     if (!r || !r.place || typeof savePlaceToFirebase !== 'function' || typeof places === 'undefined') return;
     const p = r.place;
-    if (!confirm(`„${p.name}“ in deine eigenen Orte übernehmen (als Merkliste)?`)) return;
+    const refs = hasPhotos() ? cleanTransfers(p.photoRefs).slice(0, 30) : [];
+    if (!confirm(`„${p.name}“ in deine eigenen Orte übernehmen (als Merkliste)?${refs.length ? '\nVerfügbare Fotos werden auf dieses Gerät geladen.' : ''}`)) return;
     await busy(btn, async () => {
+      // Fotos zuerst holen (neue IDs, Besitzer „eigen“)
+      const photoIds = [];
+      let missing = 0;
+      const placeId = 'p_' + Date.now();
+      for (const ref of refs) {
+        const tid = String(ref.transferId);
+        try {
+          const mapped = imgMap()[tid];
+          const known = [mapped, ref.photoId].find(Boolean);
+          let newId = null;
+          // Schon lokal (z. B. automatisch gespeichert)? → Kopie unter neuer ID
+          for (const id of [mapped, ref.photoId].filter(Boolean)) {
+            if (await PS().has(id)) { newId = await copyLocalPhoto(id, placeId); if (newId) break; }
+          }
+          if (!newId && known) {
+            const st = await PY().status(tid);
+            if (st === 'ok') newId = await PY().fetch(tid, { owner: 'own', ref: placeId, newId: true });
+          }
+          if (newId) photoIds.push(newId); else missing++;
+        } catch (e) { console.warn('Foto übernehmen:', e); missing++; }
+      }
       const place = {
-        id: 'p_' + Date.now(), name: String(p.name || 'Ort'), category: p.category || 'Sonstiges', status: 'wishlist',
-        lat: Number(p.lat), lng: Number(p.lng), note: p.note || '', photos: [], fav: false,
+        id: placeId, name: String(p.name || 'Ort'), category: p.category || 'Sonstiges', status: 'wishlist',
+        lat: Number(p.lat), lng: Number(p.lng), note: p.note || '', fav: false,
         difficulty: Number(p.difficulty) || 1, danger: p.danger || '', date: '', condition: p.condition || 'Unbekannt',
       };
+      if (photoIds.length) place.photoIds = photoIds;
       places.push(place);
       if (typeof addMarker === 'function') addMarker(place);
       await savePlaceToFirebase(place);
       if (typeof renderSidebar === 'function') renderSidebar();
-      toast('In deine Orte übernommen ✓');
+      if (photoIds.length && PY() && typeof PY().afterPhotosAdded === 'function') { try { PY().afterPhotosAdded(photoIds); } catch (e) { /* egal */ } }
+      toast('In deine Orte übernommen ✓' + (photoIds.length ? ` (${photoIds.length} Foto${photoIds.length === 1 ? '' : 's'})` : '')
+        + (missing ? ` – ${missing} Foto${missing === 1 ? ' war' : 's waren'} nicht mehr abrufbar.` : ''));
     });
+  }
+  // Foto unter neuer ID als eigenes Foto kopieren (Original, ohne Neuberechnung)
+  async function copyLocalPhoto(id, ref) {
+    const P = PS();
+    const blob = await P.getBlob(id);
+    if (!blob) return null;
+    const nid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;
+    if (!nid) return null;
+    await P.putBlob(nid, blob, { mime: blob.type, owner: 'own', ref, createdAt: Date.now() });
+    return nid;
   }
 
   /* ═════════ MITGLIEDER ═════════ */
@@ -1049,8 +1424,12 @@
           ${mode === 'share' ? `
             <label class="clan-check"><input type="checkbox" id="clanSheetNote" /> Notiz mitschicken</label>
             <label class="clan-label" for="clanSheetComment">Kommentar <span class="clan-opt">(optional)</span></label>
-            <input class="clan-input" id="clanSheetComment" maxlength="500" placeholder="z.B. War mega, nächstes Mal mit Stirnlampe" />` : ''}
-          <p class="clan-note">Fotos werden nie mitgeschickt.${mode === 'poll' ? (mgr ? ' Als Anführer/Vize kannst du danach direkt annehmen.' : ' Der Anführer entscheidet, ob der Ort auf „Wollen wir hin“ kommt.') : ''}</p>
+            <input class="clan-input" id="clanSheetComment" maxlength="500" placeholder="z.B. War mega, nächstes Mal mit Stirnlampe" />
+            <div id="clanSheetPhotoOpt" hidden>
+              <label class="clan-check"><input type="checkbox" id="clanSheetPhotos" /> <span id="clanSheetPhotoLbl">Fotos mitschicken (24 Stunden abrufbar)</span></label>
+              <p class="clan-note">Die Fotos bleiben bei dir. Der Clan kann sie 24 Stunden lang abrufen, danach sind sie vom Server gelöscht.</p>
+            </div>` : ''}
+          <p class="clan-note">${hasPhotos() && mode === 'share' ? 'Fotos werden nur mitgeschickt, wenn du es ankreuzt.' : 'Fotos werden nie mitgeschickt.'}${mode === 'poll' ? (mgr ? ' Als Anführer/Vize kannst du danach direkt annehmen.' : ' Der Anführer entscheidet, ob der Ort auf „Wollen wir hin“ kommt.') : ''}</p>
         </div>
         <div class="clan-sheet-foot">
           <button class="btn btn-ghost" data-act="sheet-close">Abbrechen</button>
@@ -1080,6 +1459,7 @@
     if (S.sheetCtrl && typeof S.sheetCtrl.destroy === 'function') { try { S.sheetCtrl.destroy(); } catch (e) { /* egal */ } }
     S.sheetCtrl = null;
     S.sheetState = null;
+    revokeDraft();
     if (elSheet) { elSheet.hidden = true; elSheet.innerHTML = ''; }
   }
 
@@ -1108,7 +1488,7 @@
   }
 
   function snapshot(p, withNote) {
-    // Nur Recherche-Felder + Besuchsdatum (wenn besucht). Keine Fotos, keine freien Begleiter-Namen.
+    // Nur Recherche-Felder + Besuchsdatum (wenn besucht). Keine Fotos (nur auf Wunsch als photoRefs), keine freien Begleiter-Namen.
     const s = { name: p.name, category: p.category, lat: p.lat, lng: p.lng, difficulty: p.difficulty, condition: p.condition, danger: p.danger, status: ownVisited(p) ? 'visited' : 'wishlist' };
     if (ownVisited(p) && p.date) s.date = p.date;
     if (withNote && p.note) s.note = p.note;
@@ -1137,6 +1517,26 @@
     const btn = elSheet.querySelector('#clanSheetSubmit');
     if (btn) btn.disabled = false;
     renderPickList();
+    updatePhotoOpt();
+  }
+
+  // „Fotos mitschicken“ nur anbieten, wenn der gewählte eigene Ort Fotos hat, die auf diesem Gerät liegen
+  async function updatePhotoOpt() {
+    const st = S.sheetState;
+    const box = elSheet && elSheet.querySelector('#clanSheetPhotoOpt');
+    if (!st || !box) return;
+    const pick = st.pick;
+    st.photoIds = [];
+    box.hidden = true;
+    if (!pick || !pick.source || !hasPhotos() || !Array.isArray(pick.place.photoIds) || !pick.place.photoIds.length) return;
+    const ids = pick.place.photoIds.slice(0, IMG_MAX_MSG);
+    const have = [];
+    for (const id of ids) { try { if (await PS().has(id)) have.push(id); } catch (e) { /* egal */ } }
+    if (S.sheetState !== st || st.pick !== pick || !have.length) return;
+    st.photoIds = have;
+    const lbl = elSheet.querySelector('#clanSheetPhotoLbl');
+    if (lbl) lbl.textContent = `${have.length} Foto${have.length === 1 ? '' : 's'} mitschicken (24 Stunden abrufbar)`;
+    box.hidden = false;
   }
 
   function updateSheetList() {
@@ -1166,6 +1566,11 @@
       if (st.mode === 'share') {
         const withNote = !!(elSheet.querySelector('#clanSheetNote') || {}).checked;
         const place = st.pick.source ? snapshot(st.pick.place, withNote) : st.pick.place;
+        const withPhotos = !!(elSheet.querySelector('#clanSheetPhotos') || {}).checked && st.photoIds && st.photoIds.length;
+        if (withPhotos) {
+          const refs = await uploadPlacePhotos(clanId, st.photoIds);
+          if (refs.length) place.photoRefs = refs;
+        }
         res = await rpc('share_place_to_clan', {
           p_clan: clanId, p_place: place, p_source: st.pick.source,
           p_list: st.list === 'chat' ? null : st.list,
@@ -1297,6 +1702,25 @@
         break;
 
       case 'send': sendMessage(el); break;
+      case 'noop': break;
+      case 'pick-photo': { const inp = panel.querySelector('#clanPhotoInput') || (elComposer && elComposer.querySelector('#clanPhotoInput')); if (inp) inp.click(); break; }
+      case 'draft-del':
+        if (S.photoDraft) {
+          const files = S.photoDraft.files.filter((f, i) => i !== Number(d.i));
+          if (files.length) openPhotoSheet(files); else closeSheet();
+        }
+        break;
+      case 'photos-submit': submitPhotos(el); break;
+      case 'img-view': openViewer(d.transfer); break;
+      case 'viewer-close': closeViewer(); break;
+      case 'viewer-save': {
+        const P = PS();
+        if (!P || typeof P.saveToDevice !== 'function') break;
+        await busy(el, async () => { await P.saveToDevice(d.id); });
+        break;
+      }
+      case 'img-save': { const slot = el.closest('.clan-img'); if (slot) fetchImg(d.transfer, slot.dataset, false); break; }
+      case 'img-retry': delete S.img[d.transfer]; paintImg(d.transfer); resolveImages(overlay); break;
       case 'more-msgs': loadMessages(true); break;
       case 'sheet-share': openSheet('share', d.list); break;
       case 'sheet-poll': openSheet('poll'); break;
@@ -1481,6 +1905,7 @@
   function onChange(e) {
     const t = e.target;
     if (t.matches('[data-act="map-toggle"]')) setMapOn(t.checked);
+    else if (t.id === 'clanPhotoInput') onPhotoFiles(t);
   }
 
   function onInput(e) {
@@ -1502,6 +1927,7 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !S.open) return;
     if (document.querySelector('.ps-dropdown:not([hidden])')) return; // Suchliste schließt sich selbst
+    if (S.viewer) { closeViewer(); return; }
     if (S.sheetState || (elSheet && !elSheet.hidden)) closeSheet(); else closePanel();
   });
 
@@ -1764,6 +2190,7 @@
 
   function onMessageEvent(row, isInsert) {
     if (!row || !row.clan_id || !S.uid) return;
+    if (isInsert && row.kind === 'image') autoSaveRow(row);
     const viewing = S.open && S.view === 'clan' && S.clanId === row.clan_id;
     if (viewing && S.tab === 'chat') {
       fetchOne(row.id);
@@ -1785,6 +2212,15 @@
     if (!row || !S.open || S.view !== 'clan' || S.clanId !== row.clan_id || S.tab !== 'chat') return;
     soon('vote' + row.message_id, () => fetchOne(row.message_id), 250);
   }
+
+  // Fotos auf diesem Gerät haben sich geändert (z. B. Sync) → Bild-Zustände im offenen Fenster neu prüfen
+  window.addEventListener('lp:photos-changed', () => {
+    if (!S.open || !overlay) return;
+    soon('imgrefresh', () => {
+      Object.keys(S.img).forEach(k => { const s = S.img[k]; if (s && s.state !== 'expired' && s.state !== 'loading') delete S.img[k]; });
+      resolveImages(overlay);
+    }, 500);
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || !S.uid) return;
@@ -1828,7 +2264,9 @@
       view: 'home', clanId: null, clan: null, tab: 'chat', messages: [], hasMore: false,
       mapLayer: null, tempMarker: null, reg: {}, slot: null,
       homeForm: null, placeFilter: {}, clanMap: null,
+      img: {}, imgBusy: {}, imgMap: null, autosave: false, viewer: null,
     });
+    revokeDraft();
     if (elComposer) { elComposer.innerHTML = ''; elComposer.dataset.clan = ''; }
     updateBadge();
   }
@@ -1844,6 +2282,7 @@
     reset();
     S.uid = u.uid;
     S.username = u.username;
+    loadSettings();
     rpc('ensure_profile').then(n => { if (n) S.username = n; }).catch(() => {});
     refreshOverview();
     processPendingJoin();
@@ -1896,7 +2335,8 @@
           </div>
           <p class="clan-note" data-slot="hint"></p>
           <label class="clan-check"><input type="checkbox" data-slot="note" /> Notiz mitschicken</label>
-          <p class="clan-note">Geteilt wird ein Schnappschuss (Name, Kategorie, Standort, Schwierigkeit …) – ohne Fotos. Wird nach dem Speichern verschickt.</p>
+          ${hasPhotos() ? `<label class="clan-check"><input type="checkbox" data-slot="photos" /> Fotos mitschicken <span class="clan-muted">(24 Stunden abrufbar)</span></label>` : ''}
+          <p class="clan-note">Geteilt wird ein Schnappschuss (Name, Kategorie, Standort, Schwierigkeit …)${hasPhotos() ? ' – Fotos nur, wenn du es ankreuzt, und nur die, die auf diesem Gerät liegen' : ' – ohne Fotos'}. Wird nach dem Speichern verschickt.</p>
         </div>
       </div>`;
     const opts = container.querySelector('.clan-slot-opts');
@@ -1920,6 +2360,7 @@
       if (t.dataset.slot === 'enabled') { st.enabled = t.checked; opts.hidden = !t.checked; }
       else if (t.dataset.slot === 'clan') { st.clanId = t.value; paint(); }
       else if (t.dataset.slot === 'note') st.note = t.checked;
+      else if (t.dataset.slot === 'photos') st.photos = t.checked;
     });
     slotEl.addEventListener('click', ev => {
       const b = ev.target.closest('[data-slot-list]');
@@ -1960,8 +2401,15 @@
     const list = st.touched ? st.list : defaultList(ownVisited(place), ownWish(place));
     const comps = accountCompanions(place); // nur Accounts, keine freien Namen (companionNames)
     try {
+      const snap = snapshot(place, st.note);
+      if (st.photos && hasPhotos() && Array.isArray(place.photoIds) && place.photoIds.length) {
+        try {
+          const refs = await uploadPlacePhotos(st.clanId, place.photoIds);
+          if (refs.length) snap.photoRefs = refs;
+        } catch (e) { hint('Fotos konnten nicht mitgeschickt werden: ' + errText(e)); }
+      }
       const res = await rpc('share_place_to_clan', {
-        p_clan: st.clanId, p_place: snapshot(place, st.note), p_source: place.id || null,
+        p_clan: st.clanId, p_place: snap, p_source: place.id || null,
         p_list: list === 'chat' ? null : list, p_companions: comps, p_comment: null,
       });
       store.set('lp-clan-last', st.clanId);

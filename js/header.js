@@ -61,6 +61,27 @@
   window.addEventListener('lp:view', () => closeMenu(false));
   window.addEventListener('resize', () => { updateBottom(); if (!isPhone()) closeSearch(); });
 
+  // ═════════ MENÜPUNKT „Fotos & Geräte“ (js/photosync.js) – nur eingeloggt ═════════
+  // Wird hier per JS eingefügt (vor „Heller/Dunkler Modus“), damit index.html unverändert bleiben kann.
+  (function addPhotosItem() {
+    if (menu.querySelector('[data-hd="photos"]')) return;
+    const b = document.createElement('button');
+    b.className = 'hd-mi only-auth'; b.type = 'button';
+    b.setAttribute('role', 'menuitem'); b.dataset.hd = 'photos';
+    b.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></svg>'
+      + '<span>Fotos &amp; Geräte</span><i class="hd-mi-count" id="hdPhotosCount" hidden></i>';
+    const before = menu.querySelector('[data-hd="theme"]');
+    menu.insertBefore(b, before || null);
+  })();
+  // Punkt am Eintrag, solange die Geräte-Frage offen ist
+  function updatePhotosCount() {
+    const c = $('hdPhotosCount'); if (!c) return;
+    let ask = false;
+    try { ask = !!(window.PhotoSync && window.PhotoSync.devicePrompt); } catch (e) { ask = false; }
+    c.hidden = !ask; c.textContent = ask ? '1' : '';
+  }
+  window.addEventListener('lp:photosync', updatePhotosCount);
+
   // ═════════ MENÜPUNKTE ═════════
   const call = (name) => { if (typeof window[name] === 'function') window[name](); };
   const ACTIONS = {
@@ -69,6 +90,7 @@
     route: () => call('openRoutePlanner'),
     clans: () => call('openClans'),
     calendar: () => call('openCalendar'),
+    photos: () => { if (window.PhotoSync && typeof window.PhotoSync.openSettings === 'function') window.PhotoSync.openSettings(); },
     theme: () => call('toggleTheme'),
     tutorial: () => call('openTutorial'),
     logout: () => call('doLogout'),

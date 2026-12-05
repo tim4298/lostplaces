@@ -642,3 +642,76 @@ body.clan-map-active .pick-overlay { top: 70px; }
   .clan-cp .clan-mark-lbl { flex-basis: 100%; }
   .clan-mark-btn, .clan-popup-body .clan-mark-btn { padding: 0 8px; font-size: 11.5px; }
 }
+
+/* ═════════ FOTOS im Clan (Update 5) ═════════ */
+/* Chat: Bilder-Raster */
+.clan-bubble-img { padding: 6px; min-width: 120px; }
+.clan-img-caption { margin: 6px 6px 2px; font-size: 13.5px; }
+.clan-imgs { display: grid; gap: 4px; }
+.clan-imgs.is-chat { width: 300px; max-width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.clan-imgs.is-chat.n-1 { grid-template-columns: minmax(0, 1fr); width: 230px; }
+.clan-imgs.is-chat .clan-img { aspect-ratio: 1; }
+.clan-imgs.is-chat.n-1 .clan-img { aspect-ratio: 4 / 3; }
+.clan-img {
+  position: relative; min-width: 0; overflow: hidden; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border);
+  display: flex; align-items: stretch; justify-content: center;
+}
+.clan-img-thumb { display: block; width: 100%; height: 100%; padding: 0; background: none; border: none; cursor: zoom-in; }
+.clan-img-thumb:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.clan-img-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.clan-img-card, .clan-img-gone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; padding: 8px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.35;
+}
+.clan-img-gone { font-style: italic; overflow-wrap: anywhere; }
+.clan-img-ic { font-size: 26px; color: var(--accent); }
+.clan-img-size { font-size: 12px; color: var(--text-2); }
+.clan-img-card .btn { max-width: 100%; }
+/* Alle Bilder abgelaufen: nur ein Platzhaltertext */
+.clan-imgs.all-expired { display: block; }
+.clan-imgs.all-expired .clan-img { aspect-ratio: auto; border-style: dashed; background: transparent; }
+.clan-imgs.all-expired .clan-img ~ .clan-img { display: none; }
+
+/* Ortskarten: kleine Foto-Leiste unter der Karte */
+.clan-place-wrap { display: flex; flex-direction: column; gap: 6px; }
+.clan-imgs.is-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.clan-imgs.is-strip .clan-img { width: 76px; height: 76px; flex: 0 0 auto; }
+.clan-imgs.is-strip .clan-img-card, .clan-imgs.is-strip .clan-img-gone { padding: 4px; gap: 3px; font-size: 10.5px; }
+.clan-imgs.is-strip .clan-img-card .btn { height: 26px; padding: 0 6px; font-size: 11px; }
+.clan-imgs.is-strip .clan-img-card .btn .ic { display: none; }
+.clan-imgs.is-strip .clan-img-ic { font-size: 18px; }
+.clan-imgs.is-strip .clan-img-gone span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.clan-imgs.is-strip.all-expired { display: block; }
+.clan-imgs.is-strip.all-expired .clan-img { width: 100%; height: auto; }
+.clan-imgs.is-strip.all-expired .clan-img-gone { flex-direction: row; text-align: left; padding: 6px 10px; font-size: 12px; }
+.clan-imgs.is-strip.all-expired .clan-img-gone span { display: block; -webkit-line-clamp: unset; }
+
+/* Große Ansicht */
+.clan-viewer {
+  position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 16px; background: var(--clan-backdrop); backdrop-filter: blur(3px);
+}
+.clan-viewer img { max-width: 100%; max-height: calc(100% - 56px); object-fit: contain; border-radius: var(--r-sm); box-shadow: 0 8px 40px rgba(0,0,0,0.5); }
+.clan-viewer-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* Sheet: Bilder senden */
+.clan-draft { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.clan-draft-item, .clan-draft-add {
+  position: relative; width: 84px; height: 84px; border-radius: var(--r-sm); overflow: hidden;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.clan-draft-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.clan-draft-name { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; padding: 4px; font-size: 10.5px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+.clan-draft-del {
+  position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: none; background: rgba(0,0,0,0.65); color: #fff; cursor: pointer;
+}
+.clan-draft-del .ic { font-size: 12px; }
+.clan-draft-add { display: inline-flex; align-items: center; justify-content: center; border-style: dashed; color: var(--accent); cursor: pointer; }
+.clan-draft-add:hover { border-color: var(--accent-line); }
+.clan-draft-add .ic { font-size: 22px; }
+
+@media (max-width: 480px) {
+  .clan-imgs.is-chat { width: 260px; }
+}
