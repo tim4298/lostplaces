@@ -37,7 +37,7 @@
   const TIP = 'Tipp: Schau, dass dein anderes Gerät angemeldet ist – dann wird sofort übertragen.';
   const SENT_TTL = 10 * 60 * 1000;         // kurzer Merker gegen Doppel-Sendungen (der Server filtert laufende Übertragungen selbst)
   const LIMIT_PAUSE = 15 * 60 * 1000;      // nach „Tagesgrenze erreicht“ so lange keine Geräte-Übertragungen versuchen
-  const isLimitErr = t => /zu viele Fotos übertragen|Zwischenspeicher ist gerade voll/i.test(String(t || ''));
+  const isLimitErr = t => /zu viele Fotos übertragen|Zwischenspeicher ist gerade voll|gleichzeitig unterwegs/i.test(String(t || ''));
   const REQ_REFRESH = 10 * 60 * 1000;      // offene Anfragen spätestens alle 10 min erneut melden
 
   /* ═════════ HELFER ═════════ */
@@ -53,6 +53,13 @@
     return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
   }
   const isUuid = s => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ''));
+  // Prüfsumme (SHA-256, hex) eines Fotos: der Absender meldet sie, der Empfänger vergleicht nach dem Download.
+  // So kann niemand unter einer fremden Foto-ID ein anderes Bild unterschieben.
+  async function sha256Hex(blob) {
+    const buf = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  const isSha = s => /^[0-9a-f]{64}$/.test(String(s || ''));
   function hint(msg) { if (typeof showHint === 'function') { try { showHint(msg); } catch (e) { /* egal */ } } }
   const isPreview = () => typeof previewMode !== 'undefined' && !!previewMode;
   const store = () => (window.PhotoStore && typeof window.PhotoStore.getBlob === 'function') ? window.PhotoStore : null;
@@ -192,6 +199,7 @@
       // nur bei Geräte-Übertragungen: wie das Foto beim Absender-Gerät abgelegt ist ('own'|'dm'|'clan') + Verweis
       ownerKind: ['own', 'dm', 'clan'].includes(t.owner_kind) ? t.owner_kind : null,
       ownerRef: t.owner_ref != null ? String(t.owner_ref) : null,
+      sha256: isSha(t.sha256) ? t.sha256 : null,
       createdAt: t.created_at || null, expiresAt: t.expires_at || null,
       path: t.path || (sender ? sender + '/' + id : null),
     };
@@ -319,12 +327,13 @@
       owner = m && ['own', 'dm', 'clan'].includes(m.owner) ? m.owner : 'own';
       ownerRef = m && m.ref != null ? String(m.ref).slice(0, 80) : null;
     }
+    const sha = await sha256Hex(blob);
     let r;
     try {
       r = await rpc('photo_begin_transfer', {
         p_kind: target.kind, p_photo: photoId, p_mime: mime, p_size: blob.size,
         p_to_user: target.user || null, p_to_device: target.device || null, p_clan: target.clan || null,
-        p_sender_device: DEVICE_ID, p_owner: owner, p_owner_ref: ownerRef,
+        p_sender_device: DEVICE_ID, p_owner: owner, p_owner_ref: ownerRef, p_sha256: sha,
       });
     } catch (e) {
       const t = errText(e);
@@ -421,10 +430,10 @@
   /* ═════════ HERUNTERLADEN ═════════ */
   async function transferInfo(transferId) {
     let info = S.infos.get(String(transferId));
-    if (info && info.path && info.photoId) return info;
-    // Tabelle photo_transfers ist per RLS für Sender, Empfänger und Clan-Mitglieder lesbar (liefert Pfad + Foto-ID)
+    if (info && info.path && info.photoId && info.sha256) return info;
+    // Tabelle photo_transfers ist per RLS für Sender, Empfänger und Clan-Mitglieder lesbar (liefert Pfad + Foto-ID + Prüfsumme)
     const { data, error } = await sb().from('photo_transfers')
-      .select('id,sender,sender_device,photo_id,kind,to_device,clan_id,dm_message_id,clan_message_id,clan_place_id,mime,size_bytes,status,created_at,expires_at,path,owner_kind,owner_ref')
+      .select('id,sender,sender_device,photo_id,kind,to_device,clan_id,dm_message_id,clan_message_id,clan_place_id,mime,size_bytes,status,created_at,expires_at,path,owner_kind,owner_ref,sha256')
       .eq('id', transferId).maybeSingle();
     if (error) throw error;
     if (data) normTransfer(data);
@@ -499,6 +508,10 @@
     }
     const mime = normMime(info.mime || data.type);
     if (!OK_MIME.includes(mime) || data.size > MAX_BYTES) { console.warn('Übertragung abgelehnt (Format/Größe).'); return null; }
+    // Prüfsumme vergleichen: passt das Bild nicht zur gemeldeten Prüfsumme, wird es verworfen
+    let hash = null;
+    try { hash = await sha256Hex(data); } catch (e) { hash = null; }
+    if (!isSha(info.sha256) || hash !== info.sha256) { console.warn('Übertragung abgelehnt (Prüfsumme passt nicht).'); return null; }
     const blob = data.type === mime ? data : new Blob([data], { type: mime });
     // Fremde Übertragung (dm/clan) mit der ID eines EIGENEN Ortsfotos, das hier fehlt: nicht unter dieser ID
     // speichern – sonst könnte ein anderer Benutzer ein fremdes Bild in den eigenen Ort „unterschieben“.

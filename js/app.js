@@ -1044,7 +1044,7 @@ async function savePlace() {
         addMarker(savedPlace);
       }
     } else {
-      savedPlace = strip({ id: 'p_' + Date.now(), ...placeData });
+      savedPlace = strip({ id: newPlaceId(), ...placeData });
       ok = await savePlaceToFirebase(savedPlace);
       if (ok !== false) {
         places.push(savedPlace);
@@ -1056,7 +1056,7 @@ async function savePlace() {
     if (saveBtn) saveBtn.disabled = false;
   }
   if (ok === false) {
-    alert('Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und nochmal versuchen.');
+    alert(window._lastPlaceSaveError || 'Speichern fehlgeschlagen. Bitte Internetverbindung prüfen und nochmal versuchen.');
     return;
   }
   // Fotos: entfernte löschen, neue als eigene markieren und an andere Geräte schicken

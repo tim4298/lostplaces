@@ -16,6 +16,7 @@
   const THUMB_QUALITY = 0.8;
   const HEIC_QUALITY = 0.92;
   const HEIC2ANY_URL = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+  const HEIC2ANY_SRI = 'sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL';
   const FULL_URL_CACHE = 8;    // große Bilder: nur wenige Object-URLs gleichzeitig
   const THUMB_URL_CACHE = 400; // Vorschaubilder
   const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -197,6 +198,8 @@
     heicLoader = new Promise((res, rej) => {
       const s = document.createElement('script');
       s.src = HEIC2ANY_URL;
+      s.integrity = HEIC2ANY_SRI;          // Prüfsumme: verändert der CDN die Datei, lädt sie nicht
+      s.crossOrigin = 'anonymous';
       s.async = true;
       s.onload = () => (window.heic2any ? res(window.heic2any) : rej(new Error('heic2any fehlt')));
       s.onerror = () => { heicLoader = null; rej(new Error('HEIC-Umwandler konnte nicht geladen werden')); };

@@ -1565,7 +1565,7 @@
 
   // Fotos je Begleiter hochladen (kind 'dm' an genau diese Person) und an den Vorschlag hängen.
   // Greift die Tagesgrenze, still ohne (weitere) Fotos weitermachen – der Vorschlag selbst ist schon verschickt.
-  const isLimitText = t => /zu viele Fotos übertragen|Zwischenspeicher ist gerade voll/i.test(String(t || ''));
+  const isLimitText = t => /zu viele Fotos übertragen|Zwischenspeicher ist gerade voll|gleichzeitig unterwegs/i.test(String(t || ''));
   async function sendSuggestionPhotos(created, photoIds) {
     const sync = photoSync();
     const res = { withPhotos: 0, maxPhotos: 0, limited: false, notHere: false };

@@ -1240,7 +1240,7 @@
       // Fotos zuerst holen (neue IDs, Besitzer „eigen“)
       const photoIds = [];
       let missing = 0;
-      const placeId = 'p_' + Date.now();
+      const placeId = typeof newPlaceId === 'function' ? newPlaceId() : 'p_' + crypto.randomUUID();
       for (const ref of refs) {
         const tid = String(ref.transferId);
         try {
