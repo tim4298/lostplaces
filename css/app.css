@@ -891,7 +891,7 @@ button.detail-hero:hover img { transform: scale(1.03); }
   .modal-footer .btn { flex: 1; }
   .modal-footer .btn-save { flex: 2; min-width: 0; }
   .form-row { grid-template-columns: 1fr; }
-  .form-input, .form-select, .form-textarea, .search-box, .city-search-input, .route-input { font-size: 16px; } /* kein Auto-Zoom auf iOS */
+  .form-input, .form-select, .form-textarea, .search-box, .city-search-input, .route-input, .chip-input-field { font-size: 16px; } /* kein Auto-Zoom auf iOS */
 
   .leaflet-right .leaflet-control { margin-right: 10px; }
   .map-hint { max-width: calc(100% - 24px); white-space: normal; text-align: center; }

@@ -1,7 +1,8 @@
 /* ═════════ LOGIN-FENSTER (Overlay über Lobby oder Karte) ═════════ */
 #authScreen {
   position: fixed; inset: 0; z-index: 9000;
-  display: flex; align-items: center; justify-content: center; flex-direction: column;
+  /* flex-start + margin:auto an .auth-box: mittig, aber bei wenig Höhe (Handy quer) oben nichts abgeschnitten */
+  display: flex; align-items: center; justify-content: flex-start; flex-direction: column;
   padding: var(--sp-4);
   background: rgba(6,6,7,0.72);
   -webkit-backdrop-filter: blur(10px) saturate(120%);
